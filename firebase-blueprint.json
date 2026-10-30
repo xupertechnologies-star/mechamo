@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "Booking": {
+      "title": "Booking",
+      "description": "Doorstep vehicle repair or maintenance booking and inspection job sheet",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique booking reference ID (e.g. MP-2610-8492)"
+        },
+        "customer_id": {
+          "type": "string",
+          "description": "Firebase Auth UID of customer who owns this booking"
+        },
+        "customer_name": {
+          "type": "string",
+          "description": "Name of the vehicle owner or customer"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer contact phone number"
+        },
+        "address": {
+          "type": "string",
+          "description": "Doorstep service location address"
+        },
+        "vehicle": {
+          "type": "string",
+          "description": "Vehicle make, model, year, and registration plate"
+        },
+        "vehicle_type": {
+          "type": "string",
+          "enum": ["2-Wheeler", "4-Wheeler"],
+          "description": "Engineering vehicle class"
+        },
+        "fuel_type": {
+          "type": "string",
+          "enum": ["Petrol", "Diesel", "CNG", "Hybrid", "Electric"],
+          "description": "Powertrain fuel category"
+        },
+        "service_type": {
+          "type": "string",
+          "description": "Service category requested by customer"
+        },
+        "preferred_date": {
+          "type": "string",
+          "description": "Requested date of service"
+        },
+        "preferred_time": {
+          "type": "string",
+          "description": "Preferred service time slot window"
+        },
+        "problem_description": {
+          "type": "string",
+          "description": "Customer reported symptoms, diagnostic notes and issues"
+        },
+        "status": {
+          "type": "string",
+          "description": "Current lifecycle status of the job sheet",
+          "enum": [
+            "Requested",
+            "Inspection booked",
+            "Estimate shared",
+            "In progress",
+            "Ready for delivery",
+            "Completed",
+            "Cancelled"
+          ]
+        },
+        "inspection_date": {
+          "type": "string",
+          "description": "Confirmed date of inspection"
+        },
+        "inspection_time": {
+          "type": "string",
+          "description": "Confirmed time of inspection"
+        },
+        "estimated_completion": {
+          "type": "string",
+          "description": "Estimated completion date and time"
+        },
+        "issue_note": {
+          "type": "string",
+          "description": "Technician diagnosis and inspection findings"
+        },
+        "assigned_agent_id": {
+          "type": "string",
+          "description": "Firebase Auth UID of the assigned technician or agent"
+        },
+        "assigned_agent": {
+          "type": "string",
+          "description": "Lead mechanic or mobile technician name"
+        },
+        "bay_unit": {
+          "type": "string",
+          "description": "Mobile van unit or service bay identifier"
+        },
+        "customer_approved": {
+          "type": "boolean",
+          "description": "Whether the customer has authorized the itemized estimate"
+        },
+        "payment_status": {
+          "type": "string",
+          "description": "Payment settlement status",
+          "enum": ["Pending", "Paid"]
+        },
+        "delivery_confirmed": {
+          "type": "boolean",
+          "description": "Whether vehicle handover was signed off"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        }
+      },
+      "required": ["id", "customer_name", "phone", "vehicle", "status"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile for customer or technician",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "agent", "admin"],
+          "description": "Access control role"
+        },
+        "default_address": {
+          "type": "string",
+          "description": "Primary service address"
+        },
+        "default_vehicle": {
+          "type": "string",
+          "description": "Primary vehicle in garage"
+        },
+        "membership_tier": {
+          "type": "string",
+          "description": "Customer membership tier"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation timestamp"
+        }
+      },
+      "required": ["id", "name", "email", "role"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Server-authoritative employee role assignment to prevent client-side privilege escalation",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Firebase Auth UID"
+        },
+        "staffId": {
+          "type": "string",
+          "description": "Official employee code (e.g. MP-0842)"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["agent", "admin"],
+          "description": "Privileged role"
+        },
+        "bay_unit": {
+          "type": "string",
+          "description": "Assigned mobile bay or workshop van"
+        },
+        "name": {
+          "type": "string",
+          "description": "Employee full name"
+        }
+      },
+      "required": ["id", "staffId", "role"]
+    },
+    "CatalogModel": {
+      "title": "CatalogModel",
+      "description": "Preloaded and custom vehicle brand and model configuration",
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string",
+          "description": "Automotive brand name"
+        },
+        "model": {
+          "type": "string",
+          "description": "Model line name"
+        },
+        "segment": {
+          "type": "string",
+          "description": "Vehicle engineering category and sizing"
+        },
+        "defaultPlate": {
+          "type": "string",
+          "description": "Example registration plate prefix"
+        }
+      },
+      "required": ["brand", "model", "segment"]
+    },
+    "CatalogPart": {
+      "title": "CatalogPart",
+      "description": "OEM replacement spare part item and pricing",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Part identifier"
+        },
+        "name": {
+          "type": "string",
+          "description": "Part name"
+        },
+        "category": {
+          "type": "string",
+          "description": "Component subsystem"
+        },
+        "description": {
+          "type": "string",
+          "description": "Specification details"
+        }
+      },
+      "required": ["id", "name", "category"]
+    },
+    "CatalogService": {
+      "title": "CatalogService",
+      "description": "Standard technical service package and labor rate",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Service identifier"
+        },
+        "name": {
+          "type": "string",
+          "description": "Service title"
+        },
+        "category": {
+          "type": "string",
+          "description": "Service category"
+        },
+        "laborHours": {
+          "type": "number",
+          "description": "Estimated standard hours"
+        },
+        "description": {
+          "type": "string",
+          "description": "Service scope details"
+        }
+      },
+      "required": ["id", "name", "category"]
+    }
+  },
+  "firestore": {
+    "/bookings/{bookingId}": {
+      "schema": {
+        "$ref": "Booking"
+      },
+      "description": "Doorstep service bookings and active job sheets"
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "UserProfile"
+      },
+      "description": "User profiles for authenticated customers and staff"
+    },
+    "/staff_roles/{userId}": {
+      "schema": {
+        "$ref": "StaffRole"
+      },
+      "description": "Server-authoritative employee roles"
+    },
+    "/catalog_models/{modelId}": {
+      "schema": {
+        "$ref": "CatalogModel"
+      },
+      "description": "Vehicle brands and models managed by authorized staff"
+    },
+    "/catalog_parts/{partId}": {
+      "schema": {
+        "$ref": "CatalogPart"
+      },
+      "description": "Spare parts catalog and OEM specifications"
+    },
+    "/catalog_services/{serviceId}": {
+      "schema": {
+        "$ref": "CatalogService"
+      },
+      "description": "Technical services and standard labor hours"
+    }
+  }
+}

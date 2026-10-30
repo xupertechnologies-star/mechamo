@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------
+    // Global Default Deny
+    // -------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------
+    // Security Helper Functions
+    // -------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Trusted staff or admin role verification (never client-supplied)
+    function isStaff() {
+      return isSignedIn() && (
+        request.auth.token.get('role', '') in ['admin', 'agent', 'staff'] ||
+        exists(/databases/$(database)/documents/staff_roles/$(request.auth.uid))
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('role', '') == 'admin' ||
+        (exists(/databases/$(database)/documents/staff_roles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/staff_roles/$(request.auth.uid)).data.get('role', '') == 'admin')
+      );
+    }
+
+    // -------------------------------------------------------------
+    // Schema Validation Helpers
+    // -------------------------------------------------------------
+    function isValidBooking(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.customer_name is string && data.customer_name.size() > 0 && data.customer_name.size() <= 120 &&
+             data.phone is string && data.phone.size() > 0 && data.phone.size() <= 40 &&
+             data.vehicle is string && data.vehicle.size() > 0 && data.vehicle.size() <= 200 &&
+             data.status in ['Requested', 'Inspection booked', 'Estimate shared', 'In progress', 'Ready for delivery', 'Completed', 'Cancelled'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.role in ['customer', 'agent', 'admin'];
+    }
+
+    function isValidCatalogModel(data) {
+      return data.brand is string && data.brand.size() <= 100 &&
+             data.model is string && data.model.size() <= 100 &&
+             data.segment is string && data.segment.size() <= 50;
+    }
+
+    function isValidCatalogPart(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.name is string && data.name.size() <= 150 &&
+             data.category is string && data.category.size() <= 100;
+    }
+
+    function isValidCatalogService(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.name is string && data.name.size() <= 150 &&
+             data.category is string && data.category.size() <= 100;
+    }
+
+    // -------------------------------------------------------------
+    // User Profiles (/users/{userId})
+    // -------------------------------------------------------------
+    match /users/{userId} {
+      // User can read their own profile; staff can read for support/dispatch
+      allow get: if isOwner(userId) || isStaff();
+      // Listing all users is restricted strictly to staff
+      allow list: if isStaff();
+      // Self-registration: Customers can only register with 'customer' role
+      allow create: if isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().id == userId &&
+                       (incoming().role == 'customer' || isAdmin());
+      // Updates: Cannot self-escalate role without admin privileges
+      allow update: if (isOwner(userId) &&
+                        isValidUserProfile(incoming()) &&
+                        incoming().id == userId &&
+                        incoming().role == existing().role) ||
+                       isAdmin();
+      // Deletions: Admin only
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // Server-Authoritative Staff Roles (/staff_roles/{userId})
+    // -------------------------------------------------------------
+    match /staff_roles/{userId} {
+      allow get: if isOwner(userId) || isStaff();
+      allow list: if isStaff();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // Bookings Collection (/bookings/{bookingId})
+    // -------------------------------------------------------------
+    match /bookings/{bookingId} {
+      // READ: Customer can only read their own bookings;
+      // Agent can only read jobs assigned to them;
+      // Staff / Ops can read all.
+      allow get: if isSignedIn() && (
+        resource.data.get('customer_id', '') == request.auth.uid ||
+        resource.data.get('assigned_agent_id', '') == request.auth.uid ||
+        isStaff()
+      );
+
+      // LIST: Query must be filtered by customer_id == auth.uid for customers,
+      // or assigned_agent_id == auth.uid for agents, or full list for staff.
+      allow list: if isSignedIn() && (
+        resource.data.get('customer_id', '') == request.auth.uid ||
+        resource.data.get('assigned_agent_id', '') == request.auth.uid ||
+        isStaff()
+      );
+
+      // CREATE: Authenticated customer can create their own booking with initial state,
+      // or authorized staff can dispatch a booking.
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       (
+                         // Customer booking their vehicle:
+                         (
+                           incoming().get('customer_id', '') == request.auth.uid &&
+                           incoming().status == 'Requested' &&
+                           incoming().get('customer_approved', false) == false &&
+                           incoming().get('payment_status', 'Pending') == 'Pending'
+                         ) ||
+                         // Authorized staff creating booking:
+                         isStaff()
+                       );
+
+      // UPDATE: Role-based state modifications:
+      // - Customer can only approve estimate (when Estimate shared), cancel, or update payment
+      // - Customer cannot alter prices, assigned agent, bay unit, or inspection telemetry
+      // - Assigned agent / Staff can update job sheet, diagnosis, status, and telemetry
+      allow update: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       (
+                         // 1. Staff or Assigned Agent
+                         (
+                           (resource.data.get('assigned_agent_id', '') == request.auth.uid || isStaff()) &&
+                           incoming().get('customer_id', '') == resource.data.get('customer_id', '') &&
+                           incoming().id == resource.data.id
+                         ) ||
+                         // 2. Customer
+                         (
+                           resource.data.get('customer_id', '') == request.auth.uid &&
+                           incoming().id == resource.data.id &&
+                           incoming().customer_id == resource.data.customer_id &&
+                           incoming().get('assigned_agent', '') == resource.data.get('assigned_agent', '') &&
+                           incoming().get('assigned_agent_id', '') == resource.data.get('assigned_agent_id', '') &&
+                           incoming().get('bay_unit', '') == resource.data.get('bay_unit', '') &&
+                           // Customer CANNOT alter quoted cost items / pricing
+                           incoming().get('cost_items', []) == resource.data.get('cost_items', []) &&
+                           // Valid customer actions:
+                           (
+                             // Approve estimate when estimate has been shared
+                             (resource.data.status == 'Estimate shared' && incoming().customer_approved == true) ||
+                             // Cancel booking prior to completion
+                             (incoming().status == 'Cancelled' && resource.data.status != 'Completed') ||
+                             // Settle pending payment
+                             (incoming().payment_status in ['Pending', 'Paid'])
+                           )
+                         )
+                       );
+
+      // DELETE: Only authorized admin can purge bookings
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // Vehicle & Parts Catalogs (Public Read, Staff Write)
+    // -------------------------------------------------------------
+    match /catalog_models/{modelId} {
+      allow get, list: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /catalog_parts/{partId} {
+      allow get, list: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /catalog_services/{serviceId} {
+      allow get, list: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    // -------------------------------------------------------------
+    // Diagnostics / Health Check
+    // -------------------------------------------------------------
+    match /test/{testId} {
+      allow get: if true;
+    }
+  }
+}

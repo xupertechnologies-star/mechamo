@@ -1,0 +1,1779 @@
+import React, { useState, useMemo } from 'react';
+import {
+  ArrowRight,
+  Bike,
+  Calendar,
+  Camera,
+  Car,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Clock,
+  CreditCard,
+  ExternalLink,
+  Eye,
+  FileText,
+  MapPin,
+  Phone,
+  Plus,
+  Printer,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
+import {
+  Booking,
+  CostItem,
+  EvidencePhoto,
+  formatINR,
+  STATUS_STEPS,
+  AgentProfile,
+} from '../data/seedData';
+import { StatusIndicator, Timeline } from './Timeline';
+import { AgentDeliveryDateTimePicker } from './DateTimePicker';
+import { VehicleCatalogEstimator } from './VehicleCatalogEstimator';
+import { CatalogManagerModal } from './CatalogManagerModal';
+import { getStoredVehicleModels, isTwoWheeler } from '../data/vehicleCatalog';
+import { CalendarPicker, ClockSlotPicker, formatReadableDate } from './DateTimePicker';
+
+interface AgentDashboardProps {
+  bookings: Booking[];
+  selectedBookingId: string;
+  onSelectBookingId: (id: string) => void;
+  onUpdateBooking: (id: string, updates: Partial<Booking>) => void;
+  onSwitchToCustomerBook?: () => void;
+  currentAgent?: AgentProfile;
+  onLogoutAgent?: () => void;
+  onCreateBooking?: (newBooking: {
+    customer_name: string;
+    phone: string;
+    address: string;
+    vehicle: string;
+    service_type: Booking['service_type'];
+    preferred_date: string;
+    preferred_time: string;
+    problem_description: string;
+    photoUrl?: string;
+    cost_items?: CostItem[];
+  }) => Booking | Promise<Booking>;
+}
+
+export function AgentDashboard({
+  bookings,
+  selectedBookingId,
+  onSelectBookingId,
+  onUpdateBooking,
+  onSwitchToCustomerBook,
+  currentAgent,
+  onLogoutAgent,
+  onCreateBooking,
+}: AgentDashboardProps) {
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [detailClosed, setDetailClosed] = useState<boolean>(false);
+  const [catalogModalOpen, setCatalogModalOpen] = useState<boolean>(false);
+  const [catalogManagerOpen, setCatalogManagerOpen] = useState<boolean>(false);
+
+  // Systematic sorting and vehicle category filtering state
+  const [sortOrder, setSortOrder] = useState<
+    'priority' | 'date-desc' | 'date-asc' | 'vehicle' | 'type' | 'amount-desc'
+  >('priority');
+  const [vehicleCategoryFilter, setVehicleCategoryFilter] = useState<'ALL' | '2-Wheeler' | '4-Wheeler'>('ALL');
+  const [expandedCardId, setExpandedCardId] = useState<string | null>(selectedBookingId || null);
+
+  // In-console Agent New Booking with Parts Cost Estimator state
+  const [newBookingModalOpen, setNewBookingModalOpen] = useState<boolean>(false);
+  const [estimatorForNewBookingOpen, setEstimatorForNewBookingOpen] = useState<boolean>(false);
+  const [newBookingCostItems, setNewBookingCostItems] = useState<CostItem[]>([]);
+  const [newBookingPackage, setNewBookingPackage] = useState<string>('');
+  const [newBookingError, setNewBookingError] = useState<string>('');
+
+  const [newBookingForm, setNewBookingForm] = useState(() => {
+    const tom = new Date();
+    tom.setDate(tom.getDate() + 1);
+    return {
+      customer_name: '',
+      phone: '',
+      address: '',
+      vehicle: '2022 Hyundai Creta · KA 01 MJ 2846',
+      service_type: 'Repair & service' as Booking['service_type'],
+      preferred_date: formatReadableDate(tom),
+      preferred_time: '10:00 AM – 12:00 PM',
+      problem_description: '',
+    };
+  });
+
+  // Agent vehicle catalog selection for new bookings
+  const agentVehicleCatalog = getStoredVehicleModels();
+  const agentAvailableBrands = Array.from(new Set(agentVehicleCatalog.map((m) => m.brand)));
+  const [agentNewBrand, setAgentNewBrand] = useState<string>('Hyundai');
+  const [agentNewModel, setAgentNewModel] = useState<string>('Creta');
+  const [agentNewYear, setAgentNewYear] = useState<number>(2022);
+  const [agentNewRegPlate, setAgentNewRegPlate] = useState<string>('KA 01 MJ 2846');
+
+  const handleAgentBrandChange = (brand: string) => {
+    setAgentNewBrand(brand);
+    const models = agentVehicleCatalog.filter((m) => m.brand === brand);
+    if (models.length > 0) {
+      const first = models[0];
+      setAgentNewModel(first.model);
+      const chosenYear = first.years.includes(agentNewYear) ? agentNewYear : first.years[0];
+      setAgentNewYear(chosenYear);
+      const formatted = `${chosenYear} ${brand} ${first.model} · ${agentNewRegPlate.trim() || first.defaultRegPrefix + ' 1001'}`;
+      setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
+    }
+  };
+
+  const handleAgentModelChange = (modelName: string) => {
+    setAgentNewModel(modelName);
+    const modelDef = agentVehicleCatalog.find((m) => m.brand === agentNewBrand && m.model === modelName);
+    if (modelDef) {
+      const chosenYear = modelDef.years.includes(agentNewYear) ? agentNewYear : modelDef.years[0];
+      setAgentNewYear(chosenYear);
+      const formatted = `${chosenYear} ${agentNewBrand} ${modelName} · ${agentNewRegPlate.trim() || modelDef.defaultRegPrefix + ' 1001'}`;
+      setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
+    }
+  };
+
+  const handleAgentYearChange = (yearNum: number) => {
+    setAgentNewYear(yearNum);
+    const formatted = `${yearNum} ${agentNewBrand} ${agentNewModel} · ${agentNewRegPlate.trim() || 'KA 01 MJ 2846'}`;
+    setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
+  };
+
+  const handleAgentRegPlateChange = (plateStr: string) => {
+    setAgentNewRegPlate(plateStr);
+    const formatted = `${agentNewYear} ${agentNewBrand} ${agentNewModel} · ${plateStr.trim() || 'KA 01 MJ 2846'}`;
+    setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
+  };
+
+  const handleCreateAgentBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      !newBookingForm.customer_name.trim() ||
+      !newBookingForm.phone.trim() ||
+      !newBookingForm.address.trim() ||
+      !newBookingForm.vehicle.trim()
+    ) {
+      setNewBookingError('Please enter customer name, phone number, address, and vehicle details.');
+      return;
+    }
+
+    if (onCreateBooking) {
+      try {
+        const created = await onCreateBooking({
+          ...newBookingForm,
+          cost_items: newBookingCostItems.length > 0 ? newBookingCostItems : undefined,
+        });
+        onSelectBookingId(created.id);
+        setNewBookingModalOpen(false);
+        setSaveFeedback(`Doorstep booking created & calibrated with ${newBookingCostItems.length} estimated line items!`);
+        setTimeout(() => setSaveFeedback(''), 4000);
+      } catch (err: unknown) {
+        setNewBookingError(err instanceof Error ? err.message : 'Failed to create booking.');
+      }
+    }
+  };
+
+  // Cost item editor state
+  const [newItemLabel, setNewItemLabel] = useState<string>('');
+  const [newItemAmount, setNewItemAmount] = useState<string>('');
+  const [newItemKind, setNewItemKind] = useState<'Service' | 'Parts'>('Parts');
+  const [saveFeedback, setSaveFeedback] = useState<string>('');
+
+  // Systematic filtering & sorting of service queue
+  const filteredBookings = useMemo(() => {
+    const list = bookings.filter((b) => {
+      const matchesStatus = statusFilter === 'ALL' || b.status === statusFilter;
+      const isBike = b.vehicle_type === '2-Wheeler' || isTwoWheeler(b.vehicle);
+      const matchesCategory =
+        vehicleCategoryFilter === 'ALL' ||
+        (vehicleCategoryFilter === '2-Wheeler' && isBike) ||
+        (vehicleCategoryFilter === '4-Wheeler' && !isBike);
+
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        b.customer_name.toLowerCase().includes(q) ||
+        b.vehicle.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        b.address.toLowerCase().includes(q);
+
+      return matchesStatus && matchesCategory && matchesSearch;
+    });
+
+    // Systematic Sorting
+    return list.sort((a, b) => {
+      const aTotal = (a.cost_items || []).reduce((sum, item) => sum + Number(item.amount), 0);
+      const bTotal = (b.cost_items || []).reduce((sum, item) => sum + Number(item.amount), 0);
+      const aIsBike = a.vehicle_type === '2-Wheeler' || isTwoWheeler(a.vehicle);
+      const bIsBike = b.vehicle_type === '2-Wheeler' || isTwoWheeler(b.vehicle);
+
+      if (sortOrder === 'amount-desc') {
+        return bTotal - aTotal;
+      }
+      if (sortOrder === 'vehicle') {
+        return a.vehicle.localeCompare(b.vehicle);
+      }
+      if (sortOrder === 'type') {
+        if (aIsBike && !bIsBike) return -1;
+        if (!aIsBike && bIsBike) return 1;
+        return a.vehicle.localeCompare(b.vehicle);
+      }
+      if (sortOrder === 'date-asc') {
+        return a.preferred_date.localeCompare(b.preferred_date);
+      }
+      if (sortOrder === 'date-desc') {
+        return b.preferred_date.localeCompare(a.preferred_date);
+      }
+      // 'priority' (default systematic operational priority: active & in-progress first)
+      const priorityWeights: Record<string, number> = {
+        'In progress': 1,
+        'Assigned / En route': 2,
+        'In inspection': 3,
+        'Pending customer approval': 4,
+        'Scheduled': 5,
+        'Completed': 6,
+      };
+      const aWeight = priorityWeights[a.status] || 99;
+      const bWeight = priorityWeights[b.status] || 99;
+      if (aWeight !== bWeight) return aWeight - bWeight;
+      return a.preferred_date.localeCompare(b.preferred_date);
+    });
+  }, [bookings, statusFilter, vehicleCategoryFilter, searchQuery, sortOrder]);
+
+  const activeBooking = detailClosed
+    ? null
+    : bookings.find((b) => b.id === selectedBookingId) || filteredBookings[0] || bookings[0];
+
+  // Local editable notes & completion synced with activeBooking
+  const [noteDraft, setNoteDraft] = useState<string>(activeBooking?.issue_note || '');
+  const [etaDraft, setEtaDraft] = useState<string>(
+    activeBooking?.estimated_completion || 'Today, 6:30 PM'
+  );
+
+  // Sync draft when active booking changes
+  React.useEffect(() => {
+    if (activeBooking) {
+      setNoteDraft(activeBooking.issue_note || '');
+      setEtaDraft(activeBooking.estimated_completion || 'Today, 6:30 PM');
+    }
+  }, [activeBooking?.id]);
+
+  // Dynamic KPI metrics
+  const openCount = bookings.filter((b) => b.status !== 'Completed').length;
+  const inProgressCount = bookings.filter((b) => b.status === 'In progress').length;
+  const dueTodayCount = bookings.filter((b) =>
+    b.preferred_date.toLowerCase().includes('today')
+  ).length;
+  const awaitingPaymentTotal = bookings
+    .filter((b) => b.payment_status === 'Pending')
+    .reduce(
+      (sum, b) =>
+        sum + b.cost_items.reduce((itemSum, item) => itemSum + Number(item.amount), 0),
+      0
+    );
+
+  const handleSelectCard = (booking: Booking) => {
+    setDetailClosed(false);
+    onSelectBookingId(booking.id);
+    setExpandedCardId((prev) => (prev === booking.id ? null : booking.id));
+  };
+
+  const handleAdvanceStatus = (booking: Booking) => {
+    const currentIndex = STATUS_STEPS.indexOf(booking.status);
+    const nextIndex = Math.min(currentIndex + 1, STATUS_STEPS.length - 1);
+    const nextStatus = STATUS_STEPS[nextIndex];
+    onUpdateBooking(booking.id, { status: nextStatus });
+  };
+
+  const handleSaveInspection = (booking: Booking) => {
+    onUpdateBooking(booking.id, {
+      issue_note: noteDraft,
+      estimated_completion: etaDraft,
+    });
+    setSaveFeedback('Inspection record & ETA synced with customer');
+    setTimeout(() => setSaveFeedback(''), 3000);
+  };
+
+  const handleAddCostItem = (e: React.FormEvent, booking: Booking) => {
+    e.preventDefault();
+    const numericAmount = Number(newItemAmount);
+    if (!newItemLabel.trim() || !numericAmount || numericAmount <= 0) return;
+
+    const newItem: CostItem = {
+      id: `ci-${Date.now()}`,
+      label: newItemLabel.trim(),
+      amount: numericAmount,
+      kind: newItemKind,
+    };
+
+    onUpdateBooking(booking.id, {
+      cost_items: [...booking.cost_items, newItem],
+    });
+    setNewItemLabel('');
+    setNewItemAmount('');
+  };
+
+  const handleRemoveCostItem = (booking: Booking, itemId: string, itemIdx?: number) => {
+    onUpdateBooking(booking.id, {
+      cost_items: booking.cost_items.filter((i, idx) =>
+        itemIdx !== undefined ? idx !== itemIdx : i.id !== itemId
+      ),
+    });
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>, booking: Booking) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const newPhoto: EvidencePhoto = {
+          id: `photo-${Date.now()}`,
+          title: file.name.replace(/\.[^/.]+$/, ''),
+          caption: 'Uploaded from Mechamo Field Agent Console',
+          timestamp: 'Just now',
+          url: reader.result,
+          tag: 'Diagnostic',
+        };
+        onUpdateBooking(booking.id, {
+          photos: [newPhoto, ...(booking.photos || [])],
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const activeTotal = (activeBooking?.cost_items || []).reduce(
+    (sum, item) => sum + Number(item.amount),
+    0
+  );
+
+  const nextStatus = activeBooking
+    ? STATUS_STEPS[Math.min(STATUS_STEPS.indexOf(activeBooking.status) + 1, STATUS_STEPS.length - 1)]
+    : 'Completed';
+
+  return (
+    <div className="pb-20">
+      {/* HERO STRIP */}
+      <div className="px-6 sm:px-10 py-10 border-b border-[#262626] flex flex-col sm:flex-row sm:items-end justify-between gap-6 bg-[linear-gradient(105deg,rgba(255,122,0,0.09),rgba(163,230,53,0.04)_42%,transparent_65%)]">
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="font-mono-tech text-[10px] tracking-[0.14em] text-[#A3E635] uppercase block">
+              MECHAPRO FIELD DISPATCH · LIVE OPERATIONS QUEUE
+            </span>
+            {currentAgent && (
+              <span className="px-2 py-0.5 bg-[#121B0A] text-[#A3E635] border border-[#273B17] font-mono-tech text-[10px]">
+                BADGE #{currentAgent.staffId} · {currentAgent.bay_unit}
+              </span>
+            )}
+          </div>
+          <h1
+            className="font-display font-semibold uppercase text-white mt-3 leading-[0.92]"
+            style={{ fontSize: 'clamp(2.5rem, 4.5vw, 3.75rem)' }}
+          >
+            Keep every vehicle <br />
+            <em className="not-italic bg-gradient-to-r from-[#FF7A00] to-[#A3E635] bg-clip-text text-transparent">
+              moving forward.
+            </em>
+          </h1>
+          <p className="text-[#888888] text-xs sm:text-sm mt-4">
+            {openCount} active doorstep service requests require inspection telemetry or dispatch
+            updates today.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {currentAgent && onLogoutAgent && (
+            <button
+              type="button"
+              onClick={onLogoutAgent}
+              className="px-3.5 py-3 bg-[#181818] hover:bg-[#222222] border border-[#333333] hover:border-[#FF7A00] text-xs text-[#AAAAAA] hover:text-white font-mono-tech cursor-pointer transition-colors"
+              title="Sign out of Field Agent Console"
+            >
+              Sign Out ({currentAgent.name.split(' ')[0]})
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="catalog-manager-btn"
+            onClick={() => setCatalogManagerOpen(true)}
+            className="px-4 py-3 bg-[#151515] hover:bg-[#202020] border border-[#2F2F2F] hover:border-[#A3E635] text-[#A3E635] text-xs font-mono-tech uppercase font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Manage Catalog & Pricing</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="new-booking-button"
+            onClick={() => {
+              setNewBookingCostItems([]);
+              setNewBookingPackage('');
+              setNewBookingError('');
+              setNewBookingModalOpen(true);
+            }}
+            className="px-5 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
+          >
+            <Plus size={16} />
+            <span>+ New Doorstep Booking</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4-COLUMN METRICS BAR */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#262626] divide-y sm:divide-y-0 sm:divide-x divide-[#262626] bg-[#0E0E0E]">
+        <div
+          data-testid="metric-open-bookings"
+          className="px-6 sm:px-8 py-5 flex items-center gap-4"
+        >
+          <div className="w-9 h-9 bg-[#24160A] text-[#FF7A00] grid place-items-center shrink-0">
+            <Calendar size={18} />
+          </div>
+          <div>
+            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+              {String(openCount).padStart(2, '0')}
+            </strong>
+            <span className="block text-[11px] text-[#777777] mt-0.5">Open bookings</span>
+          </div>
+        </div>
+
+        <div
+          data-testid="metric-in-progress"
+          className="px-6 sm:px-8 py-5 flex items-center gap-4"
+        >
+          <div className="w-9 h-9 bg-[#241A08] text-[#FF9E00] grid place-items-center shrink-0">
+            <Wrench size={18} />
+          </div>
+          <div>
+            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+              {String(inProgressCount).padStart(2, '0')}
+            </strong>
+            <span className="block text-[11px] text-[#777777] mt-0.5">In progress</span>
+          </div>
+        </div>
+
+        <div
+          data-testid="metric-due-today"
+          className="px-6 sm:px-8 py-5 flex items-center gap-4"
+        >
+          <div className="w-9 h-9 bg-[#1B2611] text-[#A3E635] grid place-items-center shrink-0">
+            <Clock size={18} />
+          </div>
+          <div>
+            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+              {String(dueTodayCount).padStart(2, '0')}
+            </strong>
+            <span className="block text-[11px] text-[#777777] mt-0.5">Due today</span>
+          </div>
+        </div>
+
+        <div
+          data-testid="metric-awaiting-payment"
+          className="px-6 sm:px-8 py-5 flex items-center gap-4"
+        >
+          <div className="w-9 h-9 bg-[#24160A] text-[#FF7A00] grid place-items-center shrink-0">
+            <CreditCard size={18} />
+          </div>
+          <div>
+            <strong className="block font-display text-2xl font-semibold text-[#A3E635] tabular-nums">
+              {formatINR(awaitingPaymentTotal)}
+            </strong>
+            <span className="block text-[11px] text-[#777777] mt-0.5">Awaiting payment</span>
+          </div>
+        </div>
+      </div>
+
+      {/* DASHBOARD SPLIT GRID: ACTIVE QUEUE LIST + BOOKING DETAIL PANEL */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
+        {/* LEFT COLUMN: ACTIVE QUEUE */}
+        <div
+          className={`${
+            activeBooking ? 'lg:col-span-5' : 'lg:col-span-12'
+          } border-b lg:border-b-0 lg:border-r border-[#262626] p-6 sm:p-8`}
+        >
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="font-mono-tech text-[10px] tracking-[0.12em] text-[#FF7A00] uppercase block">
+                  SYSTEMATIC QUEUE · LIVE SERVICE CONSOLE
+                </span>
+                <h2 className="font-display text-2xl font-semibold text-white mt-1">
+                  Service requests ({filteredBookings.length})
+                </h2>
+              </div>
+
+              {/* Status & Search Controls */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  data-testid="filter-bookings-button"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filter bookings by status"
+                  className="border border-[#2A2A2A] bg-[#111111] text-[#BBBBBB] px-3 py-2 text-xs outline-none focus:border-[#FF7A00] cursor-pointer"
+                >
+                  <option value="ALL">All status ({bookings.length})</option>
+                  {STATUS_STEPS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#666666]"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search vehicle, customer, ID..."
+                    className="border border-[#2A2A2A] bg-[#111111] text-white pl-8 pr-3 py-2 text-xs w-44 sm:w-52 outline-none focus:border-[#FF7A00]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Systematic Sorting & Category Filter Bar */}
+            <div className="p-3 bg-[#111111] border border-[#222222] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              {/* Category Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                <span className="text-[10px] font-mono-tech text-[#666666] uppercase mr-1 hidden sm:inline">
+                  Category:
+                </span>
+                {[
+                  { label: `All (${bookings.length})`, value: 'ALL' },
+                  { label: '🏍️ 2-Wheelers', value: '2-Wheeler' },
+                  { label: '🚗 4-Wheelers', value: '4-Wheeler' },
+                ].map((cat) => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    onClick={() => setVehicleCategoryFilter(cat.value as any)}
+                    className={`px-2.5 py-1 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      vehicleCategoryFilter === cat.value
+                        ? 'bg-[#FF7A00] text-black font-bold shadow-xs'
+                        : 'bg-[#181818] border border-[#2B2B2B] text-[#888888] hover:text-white'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Systematic Sorting Dropdown */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono-tech text-[#888888] uppercase flex items-center gap-1 shrink-0">
+                  <SlidersHorizontal size={12} className="text-[#FF7A00]" />
+                  <span>Order:</span>
+                </span>
+                <select
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value as any)}
+                  className="bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-xs text-white px-2.5 py-1 outline-none cursor-pointer"
+                >
+                  <option value="priority">Systematic: Status & Urgency</option>
+                  <option value="date-desc">Date: Newest First</option>
+                  <option value="date-asc">Date: Oldest First</option>
+                  <option value="vehicle">Vehicle Name (A–Z)</option>
+                  <option value="type">Category: 2-Wheelers First</option>
+                  <option value="amount-desc">Highest Total Amount</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Booking Cards List (Expands Complete Order In-Place) */}
+          <div className="mt-6 space-y-4">
+            {filteredBookings.length === 0 ? (
+              <div className="p-10 border border-[#262626] bg-[#111111] text-center">
+                <p className="text-xs text-[#888888]">
+                  No service requests match the current filter criteria.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL');
+                    setVehicleCategoryFilter('ALL');
+                    setSearchQuery('');
+                  }}
+                  className="mt-4 px-4 py-2 border border-[#3A3A3A] text-xs text-white hover:border-[#FF7A00] cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              filteredBookings.map((booking, index) => {
+                const isSelected = activeBooking?.id === booking.id;
+                const isExpanded = expandedCardId === booking.id;
+                const isBike = booking.vehicle_type === '2-Wheeler' || isTwoWheeler(booking.vehicle);
+                const total = (booking.cost_items || []).reduce(
+                  (sum, item) => sum + Number(item.amount),
+                  0
+                );
+                const partsSubtotal = (booking.cost_items || [])
+                  .filter((i) => i.kind === 'Parts')
+                  .reduce((sum, item) => sum + Number(item.amount), 0);
+                const serviceSubtotal = (booking.cost_items || [])
+                  .filter((i) => i.kind === 'Service')
+                  .reduce((sum, item) => sum + Number(item.amount), 0);
+                const gstTax = Math.round(total * 0.18);
+                const finalGrandTotal = total + gstTax;
+
+                return (
+                  <div
+                    key={booking.id}
+                    data-testid={`booking-card-${booking.id}`}
+                    className={`border transition-all duration-200 overflow-hidden ${
+                      isExpanded
+                        ? 'border-[#FF7A00] bg-[#121212] shadow-xl'
+                        : isSelected
+                        ? 'border-[#FF7A00]/60 bg-[#14120E]'
+                        : 'border-[#262626] bg-[#111111] hover:border-[#444444] hover:bg-[#151515]'
+                    }`}
+                  >
+                    {/* Header Row: Clickable to expand complete order in-place */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectCard(booking)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectCard(booking);
+                        }
+                      }}
+                      className="p-4 sm:p-5 cursor-pointer select-none transition-colors"
+                    >
+                      {/* Top strip: Index, ID, and Status */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-tech text-[10px] font-bold text-[#FF7A00] bg-[#24160A] border border-[#FF7A00]/40 px-2 py-0.5">
+                            #{String(index + 1).padStart(2, '0')}
+                          </span>
+                          <span className="font-mono-tech text-xs text-[#888888] tracking-wide font-medium">
+                            {booking.id}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[9px] font-mono-tech uppercase font-bold ${
+                              isBike
+                                ? 'bg-[#182318] text-[#A3E635] border border-[#2D3E1A]'
+                                : 'bg-[#1B2129] text-[#60A5FA] border border-[#26374A]'
+                            }`}
+                          >
+                            {isBike ? '🏍️ 2-Wheeler' : '🚗 4-Wheeler'}
+                          </span>
+                        </div>
+                        <StatusIndicator status={booking.status} />
+                      </div>
+
+                      {/* Main info row: Vehicle icon, Customer, Vehicle name */}
+                      <div className="flex items-center gap-3.5 my-3.5">
+                        <div
+                          className={`w-11 h-11 rounded-xs grid place-items-center shrink-0 ${
+                            isBike
+                              ? 'bg-[#1B2616] text-[#A3E635] border border-[#2C3F1F]'
+                              : 'bg-[#221A12] text-[#FF7A00] border border-[#3E230B]'
+                          }`}
+                        >
+                          {isBike ? <Bike size={22} /> : <Car size={22} />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <strong className="block text-sm font-semibold text-white truncate">
+                            {booking.customer_name}
+                          </strong>
+                          <span className="block text-xs text-[#AAAAAA] truncate mt-0.5 font-medium">
+                            {booking.vehicle}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectCard(booking);
+                          }}
+                          className={`px-2.5 py-1.5 border text-[11px] font-mono-tech uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                            isExpanded
+                              ? 'bg-[#FF7A00] text-black border-[#FF7A00] font-bold'
+                              : 'bg-[#181818] border-[#333333] text-[#CCCCCC] hover:text-white hover:border-[#FF7A00]'
+                          }`}
+                        >
+                          <span>{isExpanded ? 'Hide' : 'Complete Order'}</span>
+                          {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        </button>
+                      </div>
+
+                      {/* Bottom strip: Date & Time, Total Cost */}
+                      <div className="pt-2.5 border-t border-[#222222] flex items-center justify-between text-xs text-[#777777]">
+                        <span className="inline-flex items-center gap-1.5 truncate max-w-xs">
+                          <Calendar size={13} className="text-[#A3E635] shrink-0" />
+                          <span className="truncate">
+                            {booking.preferred_date} · {booking.preferred_time}
+                          </span>
+                        </span>
+                        <span className="font-mono-tech text-[#A3E635] tabular-nums font-semibold shrink-0">
+                          {formatINR(total)} est.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* COMPLETE ORDER IN-LINE EXPANSION — THERE ITSELF THE COMPLETE ORDER IS SHOWN */}
+                    {isExpanded && (
+                      <div className="p-5 sm:p-6 border-t border-[#262626] bg-[#0A0A0A] space-y-6 animate-fadeIn">
+                        {/* Section 1: Customer Contact & Doorstep Delivery */}
+                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                          <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase font-bold tracking-wider block">
+                            CUSTOMER & DOORSTEP SERVICE DETAILS
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono-tech">
+                            <div>
+                              <span className="text-[#777777] block text-[10px]">CUSTOMER NAME:</span>
+                              <strong className="text-white text-sm block mt-0.5">{booking.customer_name}</strong>
+                              <a
+                                href={`tel:${booking.phone.replace(/\s+/g, '')}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1.5 text-[#A3E635] hover:text-white mt-1 underline"
+                              >
+                                <Phone size={12} />
+                                <span>{booking.phone} (Call Customer)</span>
+                              </a>
+                            </div>
+                            <div>
+                              <span className="text-[#777777] block text-[10px]">DOORSTEP LOCATION:</span>
+                              <p className="text-[#CCCCCC] leading-relaxed mt-0.5 flex items-start gap-1.5">
+                                <MapPin size={13} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                                <span>{booking.address}</span>
+                              </p>
+                              <span className="text-[#888888] block text-[10px] mt-1">
+                                Mobile Bay: <strong className="text-[#A3E635]">{booking.bay_unit}</strong> · Agent: <strong className="text-white">{booking.assigned_agent}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Section 2: Vehicle Specs & Service Stage Timeline */}
+                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold tracking-wider">
+                              VEHICLE & LIVE SERVICE STAGE PROGRESSION
+                            </span>
+                            <span className="text-[10px] font-mono-tech text-[#888888]">
+                              Service Scope: <strong className="text-white">{booking.service_type}</strong>
+                            </span>
+                          </div>
+
+                          {/* 6-Stage Timeline inside card */}
+                          <div className="py-2">
+                            <Timeline booking={booking} />
+                          </div>
+
+                          <div className="pt-3 border-t border-[#222222] flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs font-mono-tech text-[#888888]">
+                              <span>Current Status: </span>
+                              <strong className="text-[#A3E635] uppercase">{booking.status}</strong>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAdvanceStatus(booking);
+                              }}
+                              className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-transform active:scale-95"
+                            >
+                              <span>Advance to Next Stage →</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Section 3: Field Engineer Report & Ready-By Time */}
+                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase font-bold tracking-wider">
+                              FIELD ENGINEER DIAGNOSTIC REPORT & READY-BY TIME
+                            </span>
+                            {saveFeedback && (
+                              <span className="text-[#A3E635] text-[10px] font-mono-tech animate-fadeIn">
+                                ✓ {saveFeedback}
+                              </span>
+                            )}
+                          </div>
+
+                          <textarea
+                            rows={3}
+                            value={noteDraft}
+                            onChange={(e) => setNoteDraft(e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            placeholder="Enter technician diagnostic inspection findings, safety notes, and recommendations..."
+                            className="w-full bg-[#0D0D0D] border border-[#333333] text-xs text-white p-3 outline-none focus:border-[#FF7A00] font-mono-tech leading-relaxed"
+                          />
+
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                            <div className="flex items-center gap-2 text-xs font-mono-tech">
+                              <span className="text-[#888888]">Ready By / Completion:</span>
+                              <input
+                                type="text"
+                                value={etaDraft}
+                                onChange={(e) => setEtaDraft(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                placeholder="e.g. Today, 5:30 PM"
+                                className="bg-[#0D0D0D] border border-[#333333] px-2.5 py-1 text-xs text-white outline-none focus:border-[#FF7A00]"
+                              />
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSaveInspection(booking);
+                              }}
+                              className="px-3.5 py-1.5 bg-[#1C2612] hover:bg-[#283818] border border-[#3A521E] text-[#A3E635] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                            >
+                              Save Report & Sync With Customer
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Section 4: 100% Itemized Parts & Labor Breakdown with Add/Remove */}
+                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-4">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold tracking-wider">
+                              ITEMIZED PARTS & LABOR BREAKDOWN ({booking.cost_items.length} ITEMS)
+                            </span>
+                            <span className="text-[10px] font-mono-tech text-[#888888]">
+                              Parts: {formatINR(partsSubtotal)} · Labor: {formatINR(serviceSubtotal)}
+                            </span>
+                          </div>
+
+                          <div className="border border-[#262626] bg-[#0E0E0E] divide-y divide-[#1C1C1C]">
+                            {booking.cost_items.map((item, idx) => (
+                              <div
+                                key={`${item.id || 'item'}-${idx}`}
+                                className="p-3 flex items-center justify-between text-xs hover:bg-[#121212]"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                                  <span
+                                    className={`px-1.5 py-0.5 text-[9px] font-mono-tech uppercase font-bold shrink-0 ${
+                                      item.kind === 'Parts'
+                                        ? 'bg-[#1F180A] border border-[#3E280C] text-[#FFB366]'
+                                        : 'bg-[#101E1A] border border-[#1C3E33] text-[#5EEAD4]'
+                                    }`}
+                                  >
+                                    {item.kind}
+                                  </span>
+                                  <span className="text-white truncate font-medium">{item.label}</span>
+                                </div>
+
+                                <div className="flex items-center gap-3 shrink-0">
+                                  <strong className="font-mono-tech text-xs text-[#E5E5E5] tabular-nums">
+                                    {formatINR(item.amount)}
+                                  </strong>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveCostItem(booking, item.id, idx);
+                                    }}
+                                    className="p-1 text-[#666666] hover:text-[#FF4444] cursor-pointer"
+                                    title="Remove line item"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Inline Add Cost Item Form */}
+                          <form
+                            onSubmit={(e) => {
+                              e.stopPropagation();
+                              handleAddCostItem(e, booking);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="p-3 bg-[#0C0C0C] border border-[#222222] grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs"
+                          >
+                            <input
+                              type="text"
+                              value={newItemLabel}
+                              onChange={(e) => setNewItemLabel(e.target.value)}
+                              placeholder="New spare part or technician labor fee..."
+                              className="sm:col-span-6 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none focus:border-[#FF7A00]"
+                            />
+                            <input
+                              type="number"
+                              value={newItemAmount}
+                              onChange={(e) => setNewItemAmount(e.target.value)}
+                              placeholder="Amount (₹)"
+                              className="sm:col-span-3 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none focus:border-[#FF7A00] font-mono-tech"
+                            />
+                            <select
+                              value={newItemKind}
+                              onChange={(e) => setNewItemKind(e.target.value as any)}
+                              className="sm:col-span-2 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none"
+                            >
+                              <option value="Parts">Parts</option>
+                              <option value="Service">Labor</option>
+                            </select>
+                            <button
+                              type="submit"
+                              className="sm:col-span-1 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold p-2 text-center uppercase cursor-pointer"
+                              title="Add Item"
+                            >
+                              <Plus size={14} className="mx-auto" />
+                            </button>
+                          </form>
+
+                          {/* Price Totals Summary */}
+                          <div className="p-3.5 bg-[#0E0E0E] border border-[#262626] space-y-1.5 font-mono-tech text-xs">
+                            <div className="flex justify-between text-[#888888]">
+                              <span>Subtotal (Parts & Labor):</span>
+                              <span className="text-white">{formatINR(total)}</span>
+                            </div>
+                            <div className="flex justify-between text-[#888888]">
+                              <span>Applicable GST (18%):</span>
+                              <span className="text-white">{formatINR(gstTax)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#222222]">
+                              <span className="text-white">Final Estimated Total:</span>
+                              <span className="text-[#FF7A00] text-base">{formatINR(finalGrandTotal)}</span>
+                            </div>
+                          </div>
+
+                          {/* Customer Approval Status */}
+                          <div className="pt-2">
+                            {booking.customer_approved ? (
+                              <div className="p-2.5 bg-[#131E0F] border border-[#293E1B] text-xs text-[#A3E635] flex items-center gap-2">
+                                <CheckCircle2 size={16} />
+                                <span>Estimate Verified & Authorized by Customer</span>
+                              </div>
+                            ) : (
+                              <div className="p-2.5 bg-[#1F180A] border border-[#3E290C] text-xs text-[#FFB366] flex items-center justify-between">
+                                <span>Awaiting Customer Approval for itemized quote</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onUpdateBooking(booking.id, { customer_approved: true });
+                                  }}
+                                  className="px-2.5 py-1 bg-[#FF7A00] text-black font-bold text-[10px] uppercase cursor-pointer"
+                                >
+                                  Mark Approved
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Evidence Photos */}
+                        {booking.photos && booking.photos.length > 0 && (
+                          <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                            <span className="font-mono-tech text-[10px] text-[#888888] uppercase font-bold block">
+                              JOB EVIDENCE & INSPECTION PHOTOS ({booking.photos.length})
+                            </span>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                              {booking.photos.map((ph) => (
+                                <div key={ph.id} className="border border-[#2A2A2A] bg-[#0E0E0E] overflow-hidden">
+                                  <img src={ph.url} alt={ph.title} className="w-full h-20 object-cover" />
+                                  <div className="p-1.5 text-[9px] font-mono-tech text-[#888888] truncate">
+                                    {ph.title}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* In-Line Card Footer Actions */}
+                        <div className="pt-3 border-t border-[#222222] flex flex-wrap items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedCardId(null);
+                            }}
+                            className="px-3.5 py-2 border border-[#333333] hover:border-white text-xs text-[#AAAAAA] hover:text-white uppercase font-semibold cursor-pointer"
+                          >
+                            Close In-Place Order
+                          </button>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAdvanceStatus(booking);
+                              }}
+                              className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider cursor-pointer"
+                            >
+                              Update Status ({booking.status})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: ACTIVE BOOKING DETAIL CONSOLE */}
+        {activeBooking && (
+          <section
+            data-testid="booking-detail-panel"
+            className="lg:col-span-7 p-6 sm:p-9 bg-[#0C0C0C]"
+          >
+            {/* Detail Header */}
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-3 font-mono-tech text-xs text-[#888888]">
+                  <span className="text-[#FF7A00]">{activeBooking.id}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{activeBooking.bay_unit}</span>
+                </div>
+                <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1.5">
+                  {activeBooking.customer_name}
+                </h2>
+                <p className="text-xs text-[#888888] mt-1">
+                  <span className="font-mono-tech">{activeBooking.phone}</span>
+                  <span className="px-2 text-[#444444]">•</span>
+                  <span>{activeBooking.address}</span>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-testid="close-detail-button"
+                onClick={() => setDetailClosed(true)}
+                aria-label="Close detail panel"
+                className="w-9 h-9 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#AAAAAA] hover:text-white grid place-items-center cursor-pointer shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Vehicle Banner */}
+            <div className="mt-6 bg-[linear-gradient(100deg,#1F1810,#141414)] border border-[#333333] p-4 flex flex-wrap items-center gap-4">
+              <div className="w-14 h-11 bg-[#281A0C] text-[#FF7A00] grid place-items-center shrink-0">
+                <Car size={30} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <strong className="block text-sm font-semibold text-white">
+                  {activeBooking.vehicle}
+                </strong>
+                <span className="block text-xs text-[#999999] mt-0.5">
+                  Service request · {activeBooking.service_type}
+                </span>
+              </div>
+              <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#AAAAAA] font-mono-tech">
+                <MapPin size={15} className="text-[#A3E635]" />
+                <span>Doorstep pickup</span>
+              </div>
+            </div>
+
+            {/* Customer Reported Symptom */}
+            <div className="mt-4 p-3.5 border border-[#222222] bg-[#111111] text-xs text-[#BBBBBB]">
+              <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase block mb-1">
+                CUSTOMER REPORTED CONCERN
+              </span>
+              {activeBooking.problem_description || 'Standard periodic inspection requested.'}
+            </div>
+
+            {/* 2-Column Progress Timeline & Live Estimate */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-7 border-b border-[#262626]">
+              {/* Left: Progress Timeline */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                    Progress (Click step or advance)
+                  </span>
+                  <StatusIndicator status={activeBooking.status} />
+                </div>
+
+                <Timeline
+                  booking={activeBooking}
+                  interactive={true}
+                  onStepSelect={(newStatus) =>
+                    onUpdateBooking(activeBooking.id, { status: newStatus })
+                  }
+                />
+
+                <button
+                  type="button"
+                  data-testid="advance-status-button"
+                  disabled={activeBooking.status === 'Completed'}
+                  onClick={() => handleAdvanceStatus(activeBooking)}
+                  className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] disabled:bg-[#262626] disabled:text-[#666666] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowRight size={15} />
+                  <span>
+                    {activeBooking.status === 'Completed'
+                      ? 'Service Completed'
+                      : `Move to ${nextStatus}`}
+                  </span>
+                </button>
+              </div>
+
+              {/* Right: Live Estimate & Line Item Builder */}
+              <div className="flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                      Live estimate
+                    </span>
+                    <strong className="font-display text-2xl font-semibold text-[#FF7A00] tabular-nums">
+                      {formatINR(activeTotal)}
+                    </strong>
+                  </div>
+
+                  <div className="mt-4 divide-y divide-[#222222] border-t border-b border-[#222222]">
+                    {(activeBooking.cost_items || []).map((item, idx) => (
+                      <div
+                        key={`${item.id || 'item'}-${idx}`}
+                        className="py-2.5 flex items-center justify-between gap-2 text-xs text-[#BBBBBB]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="text-white">{item.label}</span>
+                          <span className="ml-2 font-mono-tech text-[10px] text-[#777777]">
+                            [{item.kind}]
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <strong className="font-mono-tech text-xs text-[#E5E5E5] tabular-nums">
+                            {formatINR(item.amount)}
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCostItem(activeBooking, item.id, idx)}
+                            aria-label={`Remove ${item.label}`}
+                            className="text-[#555555] hover:text-[#FF7A00] cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="py-3 flex items-center justify-between text-xs font-semibold text-white">
+                      <span>Total estimate</span>
+                      <strong className="font-mono-tech text-sm text-[#A3E635] tabular-nums">
+                        {formatINR(activeTotal)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Add Line Item Mini-Form */}
+                  <form
+                    onSubmit={(e) => handleAddCostItem(e, activeBooking)}
+                    className="mt-3 grid grid-cols-12 gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={newItemLabel}
+                      onChange={(e) => setNewItemLabel(e.target.value)}
+                      placeholder="Add part or labor..."
+                      className="col-span-6 bg-[#111111] border border-[#2A2A2A] px-2.5 py-2 text-xs text-white outline-none focus:border-[#FF7A00]"
+                    />
+                    <input
+                      type="number"
+                      value={newItemAmount}
+                      onChange={(e) => setNewItemAmount(e.target.value)}
+                      placeholder="₹ Amt"
+                      className="col-span-3 bg-[#111111] border border-[#2A2A2A] px-2.5 py-2 text-xs font-mono-tech text-white outline-none focus:border-[#FF7A00]"
+                    />
+                    <select
+                      value={newItemKind}
+                      onChange={(e) => setNewItemKind(e.target.value as 'Service' | 'Parts')}
+                      aria-label="Cost item category"
+                      className="col-span-2 bg-[#111111] border border-[#2A2A2A] px-1.5 py-2 text-[11px] text-[#BBBBBB] outline-none"
+                    >
+                      <option value="Parts">Parts</option>
+                      <option value="Service">Labor</option>
+                    </select>
+                    <button
+                      type="submit"
+                      aria-label="Add cost item"
+                      className="col-span-1 bg-[#222222] hover:bg-[#FF7A00] hover:text-black text-white grid place-items-center cursor-pointer transition-colors"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </form>
+
+                  {/* Prominent Launch Parts Cost Estimator Button */}
+                  <div className="mt-3 space-y-1.5">
+                    <button
+                      type="button"
+                      id="launch-parts-estimator-btn"
+                      data-testid="launch-parts-estimator-btn"
+                      onClick={() => setCatalogModalOpen(true)}
+                      className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
+                    >
+                      <Sparkles size={16} className="text-black" />
+                      <span>Launch Parts Cost Estimator ({activeBooking.vehicle.split('·')[0].trim()})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="open-vehicle-catalog-btn"
+                      onClick={() => setCatalogModalOpen(true)}
+                      className="w-full py-1.5 px-3 bg-[#161616] hover:bg-[#202020] border border-[#2B2B2B] hover:border-[#A3E635] text-[11px] font-mono-tech text-[#888888] hover:text-[#A3E635] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>Browse Full Vehicle Parts & Pricing Matrix →</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Approval & Payment Status Controls */}
+                <div className="mt-5 pt-4 border-t border-[#222222] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateBooking(activeBooking.id, {
+                        customer_approved: !activeBooking.customer_approved,
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 font-mono-tech text-[11px] cursor-pointer ${
+                      activeBooking.customer_approved ? 'text-[#A3E635]' : 'text-[#FF7A00]'
+                    }`}
+                  >
+                    <ShieldCheck size={15} />
+                    <span>
+                      Customer {activeBooking.customer_approved ? 'approved' : 'approval pending'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateBooking(activeBooking.id, {
+                        payment_status:
+                          activeBooking.payment_status === 'Paid' ? 'Pending' : 'Paid',
+                      })
+                    }
+                    className={`font-mono-tech text-[11px] underline cursor-pointer ${
+                      activeBooking.payment_status === 'Paid'
+                        ? 'text-[#A3E635]'
+                        : 'text-[#888888] hover:text-white'
+                    }`}
+                  >
+                    Payment: {activeBooking.payment_status}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Inspection Notes & Estimated Completion */}
+            <div className="pt-6">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                  Inspection notes & diagnostic telemetry
+                </span>
+                <button
+                  type="button"
+                  data-testid="save-inspection-button"
+                  onClick={() => handleSaveInspection(activeBooking)}
+                  className="text-xs font-semibold text-[#FF7A00] hover:underline cursor-pointer"
+                >
+                  Save changes
+                </button>
+              </div>
+
+              {saveFeedback && (
+                <p className="text-[11px] font-mono-tech text-[#A3E635] mt-1.5">{saveFeedback}</p>
+              )}
+
+              <textarea
+                data-testid="inspection-notes-input"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Add findings from brake micrometer check, fluid inspection, or OBD-II scan..."
+                rows={3}
+                className="mt-3 w-full bg-[#111111] border border-[#2A2A2A] focus:border-[#FF7A00] text-[#E0E0E0] p-3 text-xs outline-none resize-y"
+              />
+
+              <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#1E1E1E] text-[#888888]">
+                <div>
+                  <label className="block text-[10px] font-mono-tech uppercase text-[#888888] mb-1.5">
+                    Estimated delivery date & clock time
+                  </label>
+                  <AgentDeliveryDateTimePicker
+                    testId="estimated-completion-input"
+                    value={etaDraft}
+                    onChange={(newEta) => setEtaDraft(newEta)}
+                    onApply={(newEta) => {
+                      setEtaDraft(newEta);
+                      onUpdateBooking(activeBooking.id, {
+                        issue_note: noteDraft,
+                        estimated_completion: newEta,
+                      });
+                      setSaveFeedback(`Delivery estimate updated to ${newEta}`);
+                      setTimeout(() => setSaveFeedback(''), 3000);
+                    }}
+                  />
+                </div>
+
+                <span className="ml-auto text-[#A3E635] text-xs font-mono-tech inline-flex items-center gap-1.5">
+                  <Check size={14} />
+                  <span>Customer notified</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Vehicle Evidence Photos Section */}
+            <div className="mt-7 pt-6 border-t border-[#262626]">
+              <div className="flex items-center justify-between gap-4 mb-4">
+                <div>
+                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888] block">
+                    VEHICLE EVIDENCE RECORD ({activeBooking.photos?.length || 0})
+                  </span>
+                </div>
+                <label
+                  data-testid="photo-upload-button"
+                  className="px-3.5 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Camera size={14} />
+                  <span>Add photo</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    data-testid="photo-upload-input"
+                    onChange={(e) => handlePhotoUpload(e, activeBooking)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {activeBooking.photos && activeBooking.photos.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {activeBooking.photos.map((photo) => (
+                    <div
+                      key={photo.id}
+                      className="border border-[#262626] bg-[#111111] overflow-hidden"
+                    >
+                      <div className="aspect-4/3 bg-[#181818] relative">
+                        <img
+                          src={photo.url}
+                          alt={photo.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-2.5 left-2.5 bg-black/80 px-2 py-0.5 font-mono-tech text-[10px] text-[#A3E635] uppercase">
+                          {photo.tag} · {photo.timestamp}
+                        </span>
+                      </div>
+                      <div className="p-3">
+                        <strong className="block text-xs text-white font-semibold">
+                          {photo.title}
+                        </strong>
+                        <span className="block text-[11px] text-[#888888] mt-1">
+                          {photo.caption}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-6 border border-[#222222] bg-[#111111] text-center text-xs text-[#777777]">
+                  No inspection photos attached yet. Upload before/after evidence above.
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* VEHICLE PARTS & SERVICES ESTIMATION CATALOG MODAL (ACTIVE BOOKING) */}
+      {catalogModalOpen && activeBooking && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-4xl bg-[#0D0D0D] border border-[#333333] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+              <div>
+                <span className="font-mono-tech text-[10px] uppercase text-[#A3E635] tracking-wider block">
+                  AGENT OPERATIONS · LAUNCH PARTS COST ESTIMATOR
+                </span>
+                <strong className="font-display text-xl text-white uppercase">
+                  Parts & Labor Estimator: {activeBooking.vehicle}
+                </strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatalogModalOpen(false)}
+                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <VehicleCatalogEstimator
+              initialVehicle={activeBooking.vehicle}
+              mode="agent-modal"
+              canManageCatalog={true}
+              onCloseModal={() => setCatalogModalOpen(false)}
+              onSelectEstimateItems={(items) => {
+                const uniqueNewItems = items.map((it, idx) => ({
+                  ...it,
+                  id: it.id && !activeBooking.cost_items.some((existing) => existing.id === it.id)
+                    ? it.id
+                    : `item-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+                }));
+                onUpdateBooking(activeBooking.id, {
+                  cost_items: [...activeBooking.cost_items, ...uniqueNewItems],
+                });
+                setCatalogModalOpen(false);
+                setSaveFeedback(`Added ${items.length} vehicle-calibrated catalog items to estimate`);
+                setTimeout(() => setSaveFeedback(''), 3000);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* IN-CONSOLE AGENT NEW BOOKING MODAL WITH INTEGRATED ESTIMATOR */}
+      {newBookingModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-3xl bg-[#0D0D0D] border border-[#333333] p-6 sm:p-8 space-y-6 max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+              <div>
+                <span className="font-mono-tech text-[10px] uppercase text-[#FF7A00] tracking-wider block">
+                  AGENT OPERATIONS · NEW DOORSTEP REQUEST
+                </span>
+                <strong className="font-display text-xl text-white uppercase">
+                  Create Doorstep Booking & Vehicle Calibration
+                </strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewBookingModalOpen(false)}
+                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {newBookingError && (
+              <div className="p-3 bg-[#241212] border border-[#4A2020] text-xs text-[#FF6B6B]">
+                {newBookingError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateAgentBooking} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block text-xs text-[#AAAAAA]">
+                  Customer Name
+                  <input
+                    required
+                    value={newBookingForm.customer_name}
+                    onChange={(e) =>
+                      setNewBookingForm((prev) => ({ ...prev, customer_name: e.target.value }))
+                    }
+                    placeholder="e.g. Rahul Sharma"
+                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                  />
+                </label>
+
+                <label className="block text-xs text-[#AAAAAA]">
+                  Mobile Phone (10 digits)
+                  <input
+                    required
+                    value={newBookingForm.phone}
+                    onChange={(e) =>
+                      setNewBookingForm((prev) => ({ ...prev, phone: e.target.value }))
+                    }
+                    placeholder="+91 98450 12345"
+                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs text-[#AAAAAA]">
+                Service & Doorstep Pickup Address
+                <input
+                  required
+                  value={newBookingForm.address}
+                  onChange={(e) =>
+                    setNewBookingForm((prev) => ({ ...prev, address: e.target.value }))
+                  }
+                  placeholder="Apartment, building, tech park, locality"
+                  className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                />
+              </label>
+
+              {/* Vehicle Selection Block */}
+              <div className="p-3.5 bg-[#121212] border border-[#242424] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-mono-tech text-[#A3E635] uppercase font-bold">
+                    Vehicle Calibration (Agent-Managed Catalog)
+                  </span>
+                  <span className="text-[10px] font-mono-tech text-[#777777]">
+                    {agentVehicleCatalog.length} Models Loaded
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div>
+                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Make</span>
+                    <select
+                      value={agentNewBrand}
+                      onChange={(e) => handleAgentBrandChange(e.target.value)}
+                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                    >
+                      {agentAvailableBrands.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Model</span>
+                    <select
+                      value={agentNewModel}
+                      onChange={(e) => handleAgentModelChange(e.target.value)}
+                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                    >
+                      {agentVehicleCatalog
+                        .filter((m) => m.brand === agentNewBrand)
+                        .map((m) => (
+                          <option key={m.model} value={m.model}>
+                            {m.model}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Year</span>
+                    <select
+                      value={agentNewYear}
+                      onChange={(e) => handleAgentYearChange(Number(e.target.value))}
+                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                    >
+                      {(agentVehicleCatalog.find((m) => m.brand === agentNewBrand && m.model === agentNewModel)?.years || [2024, 2023, 2022, 2021]).map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Reg Plate</span>
+                    <input
+                      value={agentNewRegPlate}
+                      onChange={(e) => handleAgentRegPlateChange(e.target.value)}
+                      placeholder="KA 01 MJ 2846"
+                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none font-mono-tech uppercase"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] pt-1">
+                  <span className="text-[#AAAAAA]">
+                    Target Vehicle: <strong className="text-white">{newBookingForm.vehicle}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* PARTS COST ESTIMATOR TRIGGER IN BOOKING FORM */}
+              <div className="p-4 bg-[#14120D] border border-[#3A2814] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider block font-bold">
+                      PARTS & LABOR ESTIMATION ENGINE
+                    </span>
+                    <p className="text-xs text-[#999999] mt-0.5">
+                      Calibrate OEM parts, service packages & labor rates for this vehicle before dispatch.
+                    </p>
+                  </div>
+                  {newBookingCostItems.length > 0 && (
+                    <span className="px-2 py-0.5 bg-[#A3E635]/10 border border-[#A3E635] text-[#A3E635] text-[11px] font-mono-tech font-bold">
+                      {newBookingCostItems.length} Items Calibrated
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="agent-booking-launch-estimator-btn"
+                  id="agent-booking-launch-estimator-btn"
+                  onClick={() => setEstimatorForNewBookingOpen(true)}
+                  className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
+                >
+                  <Sparkles size={16} className="text-black" />
+                  <span>Launch Parts Cost Estimator ({newBookingForm.vehicle.split('·')[0].trim()})</span>
+                </button>
+
+                {/* Preloaded Cost Items Review in New Booking */}
+                {newBookingCostItems.length > 0 && (
+                  <div className="pt-2 border-t border-[#291E10] space-y-2">
+                    <div className="flex items-center justify-between text-xs font-mono-tech">
+                      <span className="text-[#888888]">
+                        Parts: {formatINR(newBookingCostItems.filter((i) => i.kind === 'Parts').reduce((s, i) => s + i.amount, 0))} · Labor: {formatINR(newBookingCostItems.filter((i) => i.kind === 'Service').reduce((s, i) => s + i.amount, 0))}
+                      </span>
+                      <span className="text-white font-bold">
+                        Total Estimate: {formatINR(newBookingCostItems.reduce((s, i) => s + i.amount, 0))}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                      {newBookingCostItems.map((item, idx) => (
+                        <div
+                          key={`${item.id || 'new-item'}-${idx}`}
+                          className="px-2 py-1 bg-[#1A1A1A] border border-[#2F2F2F] text-[11px] font-mono-tech flex items-center gap-2 text-[#CCCCCC]"
+                        >
+                          <span>{item.label}: <strong className="text-white">{formatINR(item.amount)}</strong></span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewBookingCostItems((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#666666] hover:text-[#FF6B6B] cursor-pointer ml-1"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Service Type, Date, Time, and Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <label className="block text-xs text-[#AAAAAA]">
+                  Service Type
+                  <select
+                    value={newBookingForm.service_type}
+                    onChange={(e) =>
+                      setNewBookingForm((prev) => ({
+                        ...prev,
+                        service_type: e.target.value as Booking['service_type'],
+                      }))
+                    }
+                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-2.5 py-2 text-xs outline-none cursor-pointer"
+                  >
+                    <option value="Repair & service">Repair & service</option>
+                    <option value="Major service">Major service</option>
+                    <option value="Regular service">Regular service</option>
+                    <option value="Inspection only">Inspection only</option>
+                    <option value="Wash & wipe">Wash & wipe</option>
+                  </select>
+                </label>
+
+                <CalendarPicker
+                  label="Preferred Date"
+                  value={newBookingForm.preferred_date}
+                  onChange={(dateStr) =>
+                    setNewBookingForm((prev) => ({ ...prev, preferred_date: dateStr }))
+                  }
+                />
+
+                <ClockSlotPicker
+                  label="Dispatch Slot"
+                  value={newBookingForm.preferred_time}
+                  onChange={(slotStr) =>
+                    setNewBookingForm((prev) => ({ ...prev, preferred_time: slotStr }))
+                  }
+                />
+              </div>
+
+              <label className="block text-xs text-[#AAAAAA]">
+                Problem Description / Agent Intake Notes
+                <textarea
+                  rows={2}
+                  value={newBookingForm.problem_description}
+                  onChange={(e) =>
+                    setNewBookingForm((prev) => ({
+                      ...prev,
+                      problem_description: e.target.value,
+                    }))
+                  }
+                  placeholder="Customer complaints, diagnostics notes, or inspection instructions"
+                  className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white p-2.5 text-xs outline-none"
+                />
+              </label>
+
+              <div className="pt-3 border-t border-[#222222] flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setNewBookingModalOpen(false)}
+                  className="px-4 py-2.5 border border-[#333333] hover:border-white text-xs font-mono-tech text-[#888888] hover:text-white uppercase cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 bg-[#A3E635] hover:bg-[#8FD129] text-black font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-transform active:scale-98 cursor-pointer shadow-md"
+                >
+                  <Check size={14} />
+                  <span>Create & Dispatch Doorstep Booking</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ESTIMATOR SUB-MODAL FOR NEW BOOKING IN AGENT CONSOLE */}
+      {estimatorForNewBookingOpen && (
+        <div className="fixed inset-0 z-60 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-4xl bg-[#0D0D0D] border border-[#FF7A00] p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+              <div>
+                <span className="font-mono-tech text-[10px] uppercase text-[#A3E635] tracking-wider block">
+                  AGENT BOOKING FLOW · LAUNCH PARTS COST ESTIMATOR
+                </span>
+                <strong className="font-display text-xl text-white uppercase">
+                  Parts & Labor Calibration: {newBookingForm.vehicle}
+                </strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEstimatorForNewBookingOpen(false)}
+                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <VehicleCatalogEstimator
+              initialVehicle={newBookingForm.vehicle}
+              mode="agent-modal"
+              canManageCatalog={true}
+              onCloseModal={() => setEstimatorForNewBookingOpen(false)}
+              onSelectEstimateItems={(items, formattedVehicle, pkgName) => {
+                if (formattedVehicle) {
+                  setNewBookingForm((prev) => ({ ...prev, vehicle: formattedVehicle }));
+                }
+                setNewBookingCostItems(items);
+                if (pkgName) setNewBookingPackage(pkgName);
+                setEstimatorForNewBookingOpen(false);
+                setSaveFeedback(`Attached ${items.length} calibrated items to new booking`);
+                setTimeout(() => setSaveFeedback(''), 3000);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* CATALOG & PRICING MANAGER MODAL */}
+      <CatalogManagerModal
+        isOpen={catalogManagerOpen}
+        onClose={() => setCatalogManagerOpen(false)}
+      />
+    </div>
+  );
+}
