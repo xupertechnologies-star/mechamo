@@ -30,7 +30,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
   // 2-Wheeler (Bike / Scooter) Services
   {
     id: 'srv-bike-periodic',
-    name: 'Doorstep 30-Point Periodic Bike Service & 4T Lube',
+    name: 'Periodic 30-Point Bike Service & 4T Lube',
     category: 'maintenance',
     categoryLabel: '2-Wheeler Maintenance',
     vehicleType: '2-Wheeler',
@@ -38,7 +38,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
     startingPrice: 1299,
     highlightTag: 'Top Bike Service',
     summary:
-      'Doorstep 4T synthetic oil change, spark plug gap check, ultrasonic chain clean & lube, brake pad/shoe tuning, and 30-point safety check.',
+      'Mobile 4T synthetic oil change, spark plug gap check, ultrasonic chain clean & lube, brake pad/shoe tuning, and 30-point safety check.',
     includedPoints: [
       '100% full synthetic 15W-50 / 10W-40 4T bike engine oil refill',
       'OEM oil filter & magnetic sump drain crush washer replacement',
@@ -51,7 +51,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
   },
   {
     id: 'srv-scooter-overhaul',
-    name: 'Doorstep Scooter CVT Overhaul & Periodic Service',
+    name: 'Scooter CVT Overhaul & Periodic Service',
     category: 'maintenance',
     categoryLabel: '2-Wheeler Scooter',
     vehicleType: '2-Wheeler',
@@ -118,7 +118,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
     startingPrice: 3800,
     highlightTag: 'Most Popular',
     summary:
-      'Complete doorstep oil extraction, OEM synthetic lubricant refill, oil filter replacement, and 50-point safety inspection.',
+      'Complete mobile workshop oil extraction, OEM synthetic lubricant refill, oil filter replacement, and 50-point safety inspection.',
     includedPoints: [
       'Full synthetic 5W-30 / 5W-40 engine oil refill (up to 4L)',
       'OEM genuine oil filter & copper crush washer replacement',
@@ -176,7 +176,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
     duration: '25–35 mins',
     startingPrice: 1299,
     summary:
-      'Cold cranking amps (CCA) conductance testing, parasitic drain audit, terminal corrosion neutralization, or fresh Amaron/Exide doorstep delivery.',
+      'Cold cranking amps (CCA) conductance testing, parasitic drain audit, terminal corrosion neutralization, or fresh Amaron/Exide on-site delivery.',
     includedPoints: [
       'Digital conductance test measuring actual vs rated CCA',
       'Alternator ripple voltage and regulator diode health check',
@@ -206,7 +206,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
   },
   {
     id: 'srv-sos',
-    name: 'Doorstep Rapid Emergency Breakdown (SOS)',
+    name: 'Rapid Emergency Breakdown Assistance (SOS)',
     category: 'sos',
     categoryLabel: 'Emergency SOS',
     duration: '30–45 min arrival',

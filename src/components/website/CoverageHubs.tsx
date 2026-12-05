@@ -138,7 +138,7 @@ export function CoverageHubs() {
         available: true,
         hubName: 'Bengaluru Metro Mobile Fleet',
         eta: '45–55 mins',
-        message: `Full doorstep service available for Bengaluru pincode ${cleanPin}.`,
+        message: `Full mobile workshop service available for Bengaluru pincode ${cleanPin}.`,
       });
     } else {
       setPincodeResult({

@@ -89,7 +89,7 @@ export function HowItWorks() {
             <span>TRANSPARENT FROM ARRIVAL TO HANDOVER</span>
           </div>
           <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold uppercase text-white mt-2 tracking-tight">
-            How Doorstep Car Care Actually Works.
+            How Mobile Automotive Care Actually Works.
           </h2>
           <p className="text-sm sm:text-base text-[#999999] mt-3 leading-relaxed">
             We eliminated the greasy waiting room, mystery telephone bills, and unauthorized parts swaps.

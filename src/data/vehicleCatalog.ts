@@ -34,6 +34,11 @@ export interface CatalogPart {
   pricesBySegment: Record<VehicleModel['segment'], number>;
   description: string;
   vehicleType?: VehicleType | 'All';
+  specificBrand?: string;
+  specificModel?: string;
+  specificYear?: number;
+  specificSegment?: VehicleSegment;
+  customPrice?: number;
 }
 
 export interface CatalogService {
@@ -46,9 +51,15 @@ export interface CatalogService {
     | 'Detailing & Wash'
     | 'Chain & Drivetrain';
   laborHours: number;
+  serviceCode?: string;
   pricesBySegment: Record<VehicleModel['segment'], number>;
   description: string;
   vehicleType?: VehicleType | 'All';
+  specificBrand?: string;
+  specificModel?: string;
+  specificYear?: number;
+  specificSegment?: VehicleSegment;
+  customPrice?: number;
 }
 
 export interface PreloadedPackage {
@@ -757,7 +768,7 @@ export const CATALOG_SERVICES: CatalogService[] = [
   // 4-Wheeler Services
   {
     id: 'serv-periodic-doorstep',
-    name: 'Doorstep Periodic Service & Filter Installation',
+    name: 'Periodic Service & Filter Installation',
     category: 'Scheduled Maintenance',
     laborHours: 1.5,
     description: 'Complete oil sump draining, filter replacement, torque audit, and fluid level inspection.',
@@ -829,7 +840,7 @@ export const CATALOG_SERVICES: CatalogService[] = [
   },
   {
     id: 'serv-foam-wash-ceramic',
-    name: 'Doorstep Dual-Stage Foam Wash & Ceramic Sealant',
+    name: 'Dual-Stage Foam Wash & Ceramic Sealant',
     category: 'Detailing & Wash',
     laborHours: 1.0,
     description: 'pH-neutral snow foam wash, underbody jet rinse, wheel de-ironing, and ceramic spray coat.',
@@ -849,7 +860,7 @@ export const CATALOG_SERVICES: CatalogService[] = [
   // ================= 2-WHEELER SPECIFIC SERVICES =================
   {
     id: 'serv-bike-periodic-doorstep',
-    name: 'Doorstep 30-Point Periodic Motorcycle Service & 4T Lube',
+    name: 'Periodic Motorcycle Service & 4T Lube',
     category: 'Scheduled Maintenance',
     laborHours: 1.0,
     description: 'Engine oil drain & fresh 4T synthetic refill, spark plug gap check, carburettor/injector clean, clutch & throttle free-play adjustment.',
@@ -867,10 +878,10 @@ export const CATALOG_SERVICES: CatalogService[] = [
   },
   {
     id: 'serv-scooter-overhaul-doorstep',
-    name: 'Doorstep Scooter CVT Overhaul & Variator Clean',
+    name: 'Scooter CVT Overhaul & Variator Clean',
     category: 'Scheduled Maintenance',
     laborHours: 1.2,
-    description: 'CVT housing de-dusting, variator rollers & clutch shoe degreasing, gear oil replacement, and 30-point doorstep health check.',
+    description: 'CVT housing de-dusting, variator rollers & clutch shoe degreasing, gear oil replacement, and 30-point mobile health check.',
     vehicleType: '2-Wheeler',
     pricesBySegment: {
       'Commuter Bike': 699,
@@ -925,7 +936,7 @@ export const PRELOADED_PACKAGES: PreloadedPackage[] = [
   // 4-Wheeler Packages
   {
     id: 'pkg-annual-service',
-    name: 'Car Annual Periodic Doorstep Maintenance',
+    name: 'Car Annual Periodic Maintenance',
     description: 'Synthetic engine oil, OEM oil filter, air filter, cabin charcoal filter & 50-point diagnostic check.',
     serviceType: 'Major service',
     vehicleType: '4-Wheeler',
@@ -963,7 +974,7 @@ export const PRELOADED_PACKAGES: PreloadedPackage[] = [
   // 2-Wheeler Packages
   {
     id: 'pkg-bike-annual',
-    name: 'Bike Annual Doorstep Service & Chain Lube',
+    name: 'Bike Annual Service & Chain Lube',
     description: '100% synthetic 4T engine oil, OEM oil filter, spark plug check, ultrasonic chain clean & tension calibration.',
     serviceType: 'Regular service',
     vehicleType: '2-Wheeler',
@@ -972,7 +983,7 @@ export const PRELOADED_PACKAGES: PreloadedPackage[] = [
   },
   {
     id: 'pkg-scooter-overhaul',
-    name: 'Scooter Comprehensive Doorstep Overhaul',
+    name: 'Scooter Comprehensive Overhaul Package',
     description: 'Fresh 4T engine oil & gear oil, CVT transmission variator & clutch clean, air filter replacement & brake tuning.',
     serviceType: 'Regular service',
     vehicleType: '2-Wheeler',
@@ -990,7 +1001,7 @@ export const PRELOADED_PACKAGES: PreloadedPackage[] = [
   },
   {
     id: 'pkg-bike-wash-polish',
-    name: 'Bike Doorstep Snow Foam Wash & Teflon Polish',
+    name: 'Bike Snow Foam Wash & Teflon Polish',
     description: 'pH-neutral snow foam wash, engine block degrease, chain ultrasonic lube, and high-gloss Teflon protective coat.',
     serviceType: 'Wash & wipe',
     vehicleType: '2-Wheeler',
@@ -1255,4 +1266,52 @@ export function resetCatalogToDefault() {
     localStorage.removeItem(STORAGE_KEYS.PARTS);
     localStorage.removeItem(STORAGE_KEYS.SERVICES);
   }
+}
+
+/**
+ * Resolves the precise Model Number of a Part for a specific vehicle path:
+ * [2-Wheeler | 4-Wheeler] -> [Brand] -> [Model] -> [Year] -> [Segment] -> [Part] -> [Model Num]
+ */
+export function generatePartModelNumber(
+  part: CatalogPart,
+  context?: {
+    vehicleType?: VehicleType;
+    brand?: string;
+    model?: string;
+    year?: number;
+    segment?: VehicleSegment;
+  }
+): string {
+  if (part.partNumberPattern && !part.partNumberPattern.includes('SPEC')) {
+    if (!context?.brand || !context?.model) return part.partNumberPattern;
+    const bCode = context.brand.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase();
+    const mCode = context.model.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase();
+    const yCode = context.year ? String(context.year).slice(-2) : '24';
+    return `${part.partNumberPattern}-${bCode}${mCode}${yCode}`;
+  }
+  const catCode = (part.category || 'PRT').substring(0, 3).toUpperCase();
+  const bCode = (context?.brand || 'OEM').replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase();
+  const mCode = (context?.model || 'GEN').replace(/[^a-zA-Z0-9]/g, '').substring(0, 4).toUpperCase();
+  const yCode = context?.year ? String(context.year).slice(-2) : '24';
+  return `OEM-${catCode}-${bCode}-${mCode}-${yCode}`;
+}
+
+/**
+ * Resolves the exact price of a spare part for a vehicle segment or custom path override
+ */
+export function getPartPriceForPath(part: CatalogPart, segment: VehicleSegment): number {
+  if (typeof part.customPrice === 'number' && part.customPrice > 0) {
+    return part.customPrice;
+  }
+  return part.pricesBySegment[segment] ?? 1200;
+}
+
+/**
+ * Resolves the exact price of a service for a vehicle segment or custom path override
+ */
+export function getServicePriceForPath(service: CatalogService, segment: VehicleSegment): number {
+  if (typeof service.customPrice === 'number' && service.customPrice > 0) {
+    return service.customPrice;
+  }
+  return service.pricesBySegment[segment] ?? 1500;
 }

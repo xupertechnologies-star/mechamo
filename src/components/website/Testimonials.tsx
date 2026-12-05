@@ -68,7 +68,7 @@ export function Testimonials() {
   ];
 
   const proofMetrics = [
-    { value: '4.92 / 5.0', label: 'Average Customer Rating', note: 'Over 3,420+ verified doorstep jobs' },
+    { value: '4.92 / 5.0', label: 'Average Customer Rating', note: 'Over 3,420+ verified service jobs' },
     { value: '100% OEM', label: 'Genuine Sealed Parts', note: 'Direct distributor supply chain' },
     { value: '38 MINS', label: 'Average Dispatch Window', note: 'Across Bengaluru metropolitan hubs' },
     { value: '₹0 SURPRISE', label: 'Upfront Approval Guarantee', note: 'No line item charged without your tap' },
@@ -89,7 +89,7 @@ export function Testimonials() {
             </h2>
             <p className="text-sm sm:text-base text-[#999999] max-w-2xl mt-3 leading-relaxed">
               Read how fellow vehicle owners switched from opaque authorized centers to certified
-              doorstep engineering.
+              mobile workshop engineering.
             </p>
           </div>
 
@@ -131,7 +131,7 @@ export function Testimonials() {
 
               <div className="flex items-center gap-2 text-xs font-mono-tech text-[#A3E635]">
                 <ShieldCheck size={14} />
-                <span>VERIFIED DOORSTEP COMPLETION · {reviews[activeReviewIndex].date}</span>
+                <span>VERIFIED SERVICE COMPLETION · {reviews[activeReviewIndex].date}</span>
               </div>
             </div>
 

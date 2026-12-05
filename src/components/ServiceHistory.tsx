@@ -34,18 +34,20 @@ import { isTwoWheeler } from '../data/vehicleCatalog';
 
 interface ServiceHistoryProps {
   bookings: Booking[];
-  currentCustomer?: CustomerProfile;
+  currentCustomer?: CustomerProfile | null;
   onSelectBooking: (id: string) => void;
   onRebookService: (serviceType: Booking['service_type'], vehicle: string, note?: string) => void;
   onBookNewVisit: () => void;
+  onOpenCustomerAuth?: () => void;
 }
 
 export function ServiceHistory({
   bookings,
-  currentCustomer = LOGGED_IN_CUSTOMER,
+  currentCustomer,
   onSelectBooking,
   onRebookService,
   onBookNewVisit,
+  onOpenCustomerAuth,
 }: ServiceHistoryProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -56,13 +58,17 @@ export function ServiceHistory({
   const [selectedPhoto, setSelectedPhoto] = useState<{ url: string; title: string; caption: string } | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string>('');
 
-  // Filter completed bookings for the logged-in customer (or matched by customer name)
+  // Strict Customer Isolation: Only return completed bookings belonging to THIS authenticated customer
   const completedBookings = useMemo(() => {
+    if (!currentCustomer) return [];
+    const custName = currentCustomer.name.trim().toLowerCase();
+    const custPhone = currentCustomer.phone.trim();
     return bookings.filter((b) => {
       const isCompleted = b.status === 'Completed';
       const isCustomer =
-        b.customer_name.toLowerCase() === currentCustomer.name.toLowerCase() ||
-        b.phone === currentCustomer.phone;
+        (b.customer_id && b.customer_id === currentCustomer.id) ||
+        (b.phone && b.phone === custPhone) ||
+        (b.customer_name && custName && b.customer_name.trim().toLowerCase() === custName);
       return isCompleted && isCustomer;
     });
   }, [bookings, currentCustomer]);
@@ -167,6 +173,46 @@ export function ServiceHistory({
     }
   };
 
+  if (!currentCustomer) {
+    return (
+      <div className="service-history-container max-w-[1360px] mx-auto px-6 sm:px-10 py-16">
+        <div className="max-w-xl mx-auto p-8 border border-[#2A2A2A] bg-[#111111] text-center shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#FF7A00]/10 to-transparent pointer-events-none" />
+          <div className="w-14 h-14 rounded-full bg-[#1A1A1A] border border-[#333333] flex items-center justify-center mx-auto text-[#FF7A00] mb-4">
+            <ShieldCheck size={28} />
+          </div>
+          <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[#A3E635] block mb-1">
+            PRIVACY & DATA ISOLATION
+          </span>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase text-white mb-3">
+            Customer Service History
+          </h2>
+          <p className="text-xs sm:text-sm text-[#888888] leading-relaxed mb-6">
+            To ensure complete customer privacy, service records, diagnostic inspection sheets, and official invoices are only accessible to the verified vehicle owner. Please sign in to view your past visits.
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            {onOpenCustomerAuth && (
+              <button
+                type="button"
+                onClick={onOpenCustomerAuth}
+                className="w-full sm:w-auto px-6 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-md"
+              >
+                Customer Sign In
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBookNewVisit}
+              className="w-full sm:w-auto px-6 py-3 bg-[#1C1C1C] hover:bg-[#282828] border border-[#333333] text-white text-xs font-semibold cursor-pointer transition-colors"
+            >
+              Book Service Visit
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="service-history-container max-w-[1360px] mx-auto px-6 sm:px-10 py-10 lg:py-14 space-y-8">
       {/* SECTION 1: CUSTOMER IDENTITY BANNER & LIFETIME TELEMETRY BAR */}
@@ -208,7 +254,7 @@ export function ServiceHistory({
               className="px-5 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Wrench size={14} />
-              <span>Book New Doorstep Visit</span>
+              <span>Book New Service Visit</span>
             </button>
           </div>
         </div>
@@ -222,7 +268,7 @@ export function ServiceHistory({
             <strong className="block font-display text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">
               {totalCompletedCount} <span className="text-xs font-normal text-[#A3E635]">Jobs</span>
             </strong>
-            <span className="text-[11px] text-[#777777] mt-0.5 block">100% Doorstep delivery</span>
+            <span className="text-[11px] text-[#777777] mt-0.5 block">100% Mobile Workshop delivery</span>
           </div>
 
           <div className="p-4 bg-[#0A0A0A] border border-[#222222]">
@@ -365,7 +411,7 @@ export function ServiceHistory({
             className="px-5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <Wrench size={14} />
-            <span>Schedule Doorstep Service</span>
+            <span>Schedule Service Visit</span>
           </button>
         </div>
       ) : (
@@ -520,7 +566,7 @@ export function ServiceHistory({
                         <strong className="text-white text-sm">{booking.service_type}</strong>
                       </div>
                       <div>
-                        <span className="text-[#777777] block text-[10px] uppercase">Doorstep Bay Unit:</span>
+                        <span className="text-[#777777] block text-[10px] uppercase">Mobile Bay Unit:</span>
                         <strong className="text-[#A3E635] text-sm">{booking.bay_unit}</strong>
                       </div>
                       <div>
@@ -534,10 +580,10 @@ export function ServiceHistory({
                     </div>
                   <div>
                     <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#A3E635] block mb-1">
-                      DOORSTEP FIELD ENGINEER JOB REPORT
+                      MOBILE WORKSHOP FIELD ENGINEER JOB REPORT
                     </span>
                     <p className="text-xs sm:text-sm text-[#CCCCCC] bg-[#0A0A0A] p-4 border border-[#222222] font-mono-tech leading-relaxed">
-                      {booking.issue_note || '50-point doorstep vehicle diagnostic audit completed.'}
+                      {booking.issue_note || '50-point mobile vehicle diagnostic audit completed.'}
                     </p>
                   </div>
 

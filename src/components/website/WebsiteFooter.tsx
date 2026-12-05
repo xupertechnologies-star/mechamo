@@ -84,7 +84,7 @@ export function WebsiteFooter({ onSwitchToOps }: WebsiteFooterProps) {
       </div>
 
       {/* Main Footer Directory */}
-      <div className="max-w-[1360px] mx-auto py-14 px-6 sm:px-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
+      <div className="max-w-[1360px] mx-auto py-14 px-6 sm:px-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
         {/* Brand Column */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center gap-2">
@@ -92,13 +92,13 @@ export function WebsiteFooter({ onSwitchToOps }: WebsiteFooterProps) {
               MECHAPRO
             </span>
             <span className="font-mono-tech text-[10px] text-[#A3E635] border border-[#2C4015] px-2 py-0.5 uppercase">
-              DOORSTEP AUTOMOTIVE
+              MOBILE AUTOMOTIVE CARE
             </span>
           </div>
 
           <p className="text-xs leading-relaxed max-w-sm text-[#888888]">
-            Mechapro is India’s modern doorstep automotive maintenance and repair platform. We bring the full capability
-            of a dealer workshop directly to your driveway, apartment parking, or office bay with 100% OEM parts,
+            Mechapro is India’s modern on-demand automotive maintenance and repair platform. We bring the full capability
+            of a dealer workshop directly to your driveway, parking bay, or workplace with 100% OEM parts,
             transparent itemized pricing, live photo telemetry, and a nationwide 12-month / 10,000 km warranty.
           </p>
 
@@ -122,10 +122,10 @@ export function WebsiteFooter({ onSwitchToOps }: WebsiteFooterProps) {
           </div>
         </div>
 
-        {/* Doorstep Services Links */}
+        {/* Mobile Workshop Services Links */}
         <div>
           <h4 className="font-mono-tech text-xs uppercase tracking-wider text-white mb-4">
-            DOORSTEP SERVICES
+            MOBILE WORKSHOP SERVICES
           </h4>
           <ul className="space-y-2.5 text-xs">
             <li>
@@ -161,45 +161,6 @@ export function WebsiteFooter({ onSwitchToOps }: WebsiteFooterProps) {
           </ul>
         </div>
 
-        {/* Coverage Hubs */}
-        <div>
-          <h4 className="font-mono-tech text-xs uppercase tracking-wider text-white mb-4">
-            BENGALURU HUBS
-          </h4>
-          <ul className="space-y-2 text-xs">
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                Koramangala & Indiranagar
-              </a>
-            </li>
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                HSR Layout & BTM
-              </a>
-            </li>
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                Whitefield & ITPL Corridor
-              </a>
-            </li>
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                Electronic City & Sarjapur
-              </a>
-            </li>
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                JP Nagar & Jayanagar
-              </a>
-            </li>
-            <li>
-              <a href="#coverage" className="hover:text-white transition-colors">
-                Hebbal & Manyata Tech Park
-              </a>
-            </li>
-          </ul>
-        </div>
-
         {/* Operations & Platform Links */}
         <div>
           <h4 className="font-mono-tech text-xs uppercase tracking-wider text-white mb-4">
@@ -208,17 +169,12 @@ export function WebsiteFooter({ onSwitchToOps }: WebsiteFooterProps) {
           <ul className="space-y-2.5 text-xs">
             <li>
               <a href="#book-visit" className="hover:text-[#A3E635] transition-colors">
-                Book Doorstep Visit
+                Book Service Visit
               </a>
             </li>
             <li>
               <a href="#live-tracker" className="hover:text-white transition-colors">
                 Track Active Service Record
-              </a>
-            </li>
-            <li>
-              <a href="#how-it-works" className="hover:text-white transition-colors">
-                The 4-Step Mechapro Protocol
               </a>
             </li>
             <li>

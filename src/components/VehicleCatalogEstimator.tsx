@@ -167,21 +167,6 @@ export function VehicleCatalogEstimator({
     }
   };
 
-  // Quick switch vehicle presets
-  const handleQuickPreset = (presetString: string) => {
-    const p = parseVehicleInfo(presetString);
-    setSelectedVehicleType(p.vehicleType);
-    setSelectedBrand(p.brand);
-    setSelectedModel(p.model);
-    setSelectedYear(p.year);
-    setRegNumber(p.registration);
-    if (p.vehicleType === '2-Wheeler') {
-      setSelectedPackageId('pkg-bike-annual');
-    } else {
-      setSelectedPackageId('pkg-annual-service');
-    }
-  };
-
   // Calculate items for selected package
   const packageItems = useMemo(() => {
     return buildPackageCostItems(selectedPackageId, segment, `${selectedBrand} ${selectedModel}`);
@@ -388,30 +373,6 @@ export function VehicleCatalogEstimator({
               ))}
             </select>
           </div>
-        </div>
-
-        {/* Quick Popular Model Presets */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-          <span className="font-mono-tech text-[10px] text-[#777777] uppercase mr-1">
-            Quick Presets:
-          </span>
-          {[
-            '2021 Hyundai Creta · KA 01 MJ 2846',
-            '2022 BMW 330Li · KA 04 NB 9011',
-            '2023 VW Virtus GT · KA 03 MP 4410',
-            '2020 Mercedes C220d · KA 51 MF 7700',
-            '2022 Honda City · KA 04 MH 2290',
-            '2023 Tata Nexon EV · KA 01 TN 8431',
-          ].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => handleQuickPreset(preset)}
-              className="px-2.5 py-1 text-[11px] bg-[#161616] hover:bg-[#202020] border border-[#262626] hover:border-[#FF7A00] text-[#AAAAAA] hover:text-white font-mono-tech transition-colors cursor-pointer"
-            >
-              {preset.split('·')[0].trim()}
-            </button>
-          ))}
         </div>
       </div>
 

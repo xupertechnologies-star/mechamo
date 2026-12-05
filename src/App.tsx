@@ -1,18 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Bell,
   Clock,
-  Database,
   Download,
   LogOut,
+  Package,
   Radio,
   Share2,
   Shield,
   ShieldCheck,
   Truck,
-  User,
   Wrench,
 } from 'lucide-react';
 import {
@@ -27,115 +26,198 @@ import {
   INITIAL_BOOKINGS,
   INITIAL_NOTIFICATIONS,
   NotificationItem,
+  PartDeliveryOrder,
+  getStoredPartOrders,
+  saveStoredPartOrders,
 } from './data/seedData';
 import { CustomerLanding } from './components/CustomerLanding';
 import { AgentDashboard } from './components/AgentDashboard';
 import { AgentLoginScreen } from './components/AgentLoginScreen';
+import { FieldAgentLoginScreen } from './components/FieldAgentLoginScreen';
+import { FieldAgentPortal } from './components/FieldAgentPortal';
 import { CustomerAuthModal } from './components/CustomerAuthModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
+import { MechaproChatbot } from './components/MechaproChatbot';
+import {
+  AgentAttendanceRecord,
+  AgentDutyStatus,
+  AgentPayoutRecord,
+  FieldAgentRecord,
+} from './data/fieldAgents';
+import {
+  fetchAdminWorkforce,
+  getAdminSessionToken,
+  logoutAdminServer,
+  logoutFieldAgentApi,
+  updateFieldAgentDutyStatusApi,
+} from './lib/agentApi';
 import {
   subscribeBookings,
   saveBookingToFirestore,
   updateBookingInFirestore,
   auth,
   getUserProfile,
-  getStaffRole,
   signOutAuth,
 } from './lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
-export type AppMode = 'customer' | 'agent';
+export type AppMode = 'customer' | 'admin' | 'field-agent';
 
 export default function App() {
-  // App Mode State: 'customer' or 'agent'
+  // App Mode State: 'customer', 'admin', or 'field-agent'
   const [appMode, setAppMode] = useState<AppMode>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const appParam = params.get('app');
-      if (appParam === 'agent' || window.location.hash === '#agent') {
-        return 'agent';
+      if (appParam === 'field-agent' || window.location.hash === '#field-agent') {
+        return 'field-agent';
+      }
+      if (
+        appParam === 'admin' ||
+        appParam === 'agent' ||
+        window.location.hash === '#admin' ||
+        window.location.hash === '#agent'
+      ) {
+        return 'admin';
       }
       const saved = localStorage.getItem('mechapro_app_mode');
-      if (saved === 'agent' || saved === 'customer') {
+      if (saved === 'admin' || saved === 'customer' || saved === 'field-agent') {
         return saved as AppMode;
+      }
+      if (saved === 'agent') {
+        return 'admin';
       }
     }
     return 'customer';
   });
 
-  // Authoritative Customer & Agent state derived strictly from Firebase Auth provider
+  // Authoritative Customer state (Firebase Auth), Admin Portal state (Server Bearer), and Field Agent state (Server Bearer)
   const [customerUser, setCustomerUser] = useState<CustomerProfile | null>(null);
   const [agentUser, setAgentUser] = useState<AgentProfile | null>(null);
+  const [fieldAgents, setFieldAgents] = useState<FieldAgentRecord[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<AgentAttendanceRecord[]>([]);
+  const [payoutRecords, setPayoutRecords] = useState<AgentPayoutRecord[]>([]);
+  const [fieldAgentSession, setFieldAgentSession] = useState<{
+    agent: FieldAgentRecord;
+    attendance: AgentAttendanceRecord[];
+    payouts: AgentPayoutRecord[];
+  } | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
 
-  const [customerTab, setCustomerTab] = useState<'booking' | 'history'>('booking');
+  const [customerTab, setCustomerTab] = useState<'booking' | 'parts' | 'history'>('booking');
   const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
-  const [selectedBookingId, setSelectedBookingId] = useState<string>(INITIAL_BOOKINGS[0].id);
+  const [sessionCreatedBookingIds, setSessionCreatedBookingIds] = useState<Set<string>>(new Set());
+  const [partOrders, setPartOrders] = useState<PartDeliveryOrder[]>(getStoredPartOrders);
+  const [sessionCreatedPartOrderIds, setSessionCreatedPartOrderIds] = useState<Set<string>>(new Set());
+  const [selectedBookingId, setSelectedBookingId] = useState<string>('');
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
   const [installModalOpen, setInstallModalOpen] = useState<boolean>(false);
   const [customerAuthModalOpen, setCustomerAuthModalOpen] = useState<boolean>(false);
 
+  // Strict Customer Tenant Isolation & Privacy Filter:
+  // Before customer logs in, ZERO other customer data is shared or visible.
+  // Customers only ever view vehicles, bookings, and parts orders belonging to their own account or session.
+  const visibleCustomerBookings = useMemo(() => {
+    if (customerUser) {
+      const custName = customerUser.name.trim().toLowerCase();
+      const custPhone = customerUser.phone.trim();
+      return bookings.filter(
+        (b) =>
+          (b.customer_id && b.customer_id === customerUser.id) ||
+          (b.phone && b.phone === custPhone) ||
+          (b.customer_name && custName && b.customer_name.trim().toLowerCase() === custName) ||
+          sessionCreatedBookingIds.has(b.id)
+      );
+    }
+    // Visitor is unauthenticated: ONLY show bookings submitted in this specific browser session
+    return bookings.filter((b) => sessionCreatedBookingIds.has(b.id));
+  }, [bookings, customerUser, sessionCreatedBookingIds]);
+
+  const visibleCustomerPartOrders = useMemo(() => {
+    if (customerUser) {
+      const custName = customerUser.name.trim().toLowerCase();
+      const custPhone = customerUser.phone.trim();
+      return partOrders.filter(
+        (o) =>
+          (o.customer_id && o.customer_id === customerUser.id) ||
+          (o.phone && o.phone === custPhone) ||
+          (o.customer_name && custName && o.customer_name.trim().toLowerCase() === custName) ||
+          sessionCreatedPartOrderIds.has(o.id)
+      );
+    }
+    return partOrders.filter((o) => sessionCreatedPartOrderIds.has(o.id));
+  }, [partOrders, customerUser, sessionCreatedPartOrderIds]);
+
+  // Synchronize active selected booking ID based on the active role and isolated list
+  useEffect(() => {
+    if (appMode === 'customer') {
+      if (visibleCustomerBookings.length > 0) {
+        if (!visibleCustomerBookings.some((b) => b.id === selectedBookingId)) {
+          setSelectedBookingId(visibleCustomerBookings[0].id);
+        }
+      } else {
+        setSelectedBookingId('');
+      }
+    } else if (appMode === 'admin') {
+      if (bookings.length > 0 && !bookings.some((b) => b.id === selectedBookingId)) {
+        setSelectedBookingId(bookings[0].id);
+      }
+    }
+  }, [appMode, visibleCustomerBookings, bookings, selectedBookingId]);
+
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  // Authoritative session restoration via Firebase Authentication
+  // Authoritative Customer session restoration via Firebase Authentication
+  // (Admin Portal and Field Agent App sessions use separate server-verified Bearer tokens)
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       setAuthLoading(true);
       if (firebaseUser) {
         try {
-          const [userProfile, staffRole] = await Promise.all([
-            getUserProfile(firebaseUser.uid),
-            getStaffRole(firebaseUser.uid),
-          ]);
-
-          if (staffRole || userProfile?.role === 'agent' || userProfile?.role === 'admin') {
-            const matchedDemo = DEMO_AGENTS.find(
-              (a) => a.staffId.toUpperCase() === (staffRole?.staffId || '').toUpperCase()
-            );
-            const verifiedAgent: AgentProfile = {
-              id: firebaseUser.uid,
-              staffId: staffRole?.staffId || 'MP-CERT',
-              securityPin: '******',
-              name: staffRole?.name || userProfile?.name || 'Field Technician',
-              role: 'Field Service Specialist',
-              bay_unit: staffRole?.bay_unit || 'Mobile Bay Unit 04',
-              assigned_hub: staffRole?.assigned_hub || 'Central Dispatch Hub',
-              phone: userProfile?.phone || '+91 98800 00000',
-              email: firebaseUser.email || `${staffRole?.staffId || 'agent'}@mechapro.internal`,
-              avatarUrl: matchedDemo?.avatarUrl || AGENT_AVATAR_PATH,
-              certifications: matchedDemo?.certifications || ['Mechapro Certified Doorstep Specialist'],
-              status: 'On Duty',
-            };
-            setAgentUser(verifiedAgent);
-            setCustomerUser(null);
-          } else {
-            const verifiedCustomer: CustomerProfile = {
-              id: firebaseUser.uid,
-              name: userProfile?.name || firebaseUser.displayName || 'Customer',
-              email: firebaseUser.email || '',
-              phone: userProfile?.phone || '+91 98765 00000',
-              default_address: userProfile?.default_address || 'Doorstep Service Address',
-              default_vehicle: userProfile?.default_vehicle || 'Customer Vehicle',
-              fuel_type: userProfile?.fuel_type || 'Petrol',
-              membership_tier: userProfile?.membership_tier || 'Mechapro Priority Member',
-              member_since: userProfile?.member_since || 'Active Member',
-            };
-            setCustomerUser(verifiedCustomer);
-            setAgentUser(null);
-          }
+          const userProfile = await getUserProfile(firebaseUser.uid);
+          const verifiedCustomer: CustomerProfile = {
+            id: firebaseUser.uid,
+            name: userProfile?.name || firebaseUser.displayName || 'Customer',
+            email: firebaseUser.email || '',
+            phone: userProfile?.phone || '+91 98765 00000',
+            default_address: userProfile?.default_address || 'Service Address',
+            default_vehicle: userProfile?.default_vehicle || 'Customer Vehicle',
+            fuel_type: userProfile?.fuel_type || 'Petrol',
+            membership_tier: userProfile?.membership_tier || 'Mechapro Priority Member',
+            member_since: userProfile?.member_since || 'Active Member',
+          };
+          setCustomerUser(verifiedCustomer);
         } catch (err) {
           console.warn('Error loading verified user profile:', err);
         }
       } else {
         setCustomerUser(null);
-        setAgentUser(null);
       }
       setAuthLoading(false);
     });
 
     return () => unsubscribeAuth();
   }, []);
+
+  // Load Admin workforce snapshot (field agents, attendance, payouts) whenever Admin is authenticated
+  const handleRefreshWorkforce = async () => {
+    if (!getAdminSessionToken()) return;
+    try {
+      const snapshot = await fetchAdminWorkforce();
+      setFieldAgents(snapshot.agents);
+      setAttendanceRecords(snapshot.attendance);
+      setPayoutRecords(snapshot.payouts);
+    } catch (err) {
+      console.warn('Failed to refresh Admin workforce snapshot:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (agentUser && getAdminSessionToken()) {
+      handleRefreshWorkforce();
+    }
+  }, [agentUser, appMode]);
 
   // Real-time Firestore synchronizer respecting least-privilege security rules
   useEffect(() => {
@@ -154,8 +236,10 @@ export default function App() {
   // Listen to hash / query changes for seamless deep linking
   useEffect(() => {
     const handleHashChange = () => {
-      if (window.location.hash === '#agent') {
-        setAppMode('agent');
+      if (window.location.hash === '#field-agent') {
+        setAppMode('field-agent');
+      } else if (window.location.hash === '#admin' || window.location.hash === '#agent') {
+        setAppMode('admin');
       } else if (window.location.hash === '#customer') {
         setAppMode('customer');
       }
@@ -185,18 +269,86 @@ export default function App() {
     setCustomerUser(null);
   };
 
-  const handleAgentLogin = (agent: AgentProfile) => {
-    setAgentUser(agent);
+  const handleAgentLogin = (adminProfile: AgentProfile) => {
+    setAgentUser(adminProfile);
+    handleRefreshWorkforce();
     pushNotification(
       'sys',
-      `Field Lead Authenticated`,
-      `${agent.name} logged into ${agent.bay_unit}. Dispatch queue loaded.`
+      `Admin Portal Authenticated`,
+      `${adminProfile.name} signed into Mechapro Admin Portal.`
     );
   };
 
   const handleAgentLogout = async () => {
-    await signOutAuth();
+    await logoutAdminServer();
     setAgentUser(null);
+    setFieldAgents([]);
+    setAttendanceRecords([]);
+    setPayoutRecords([]);
+    setNotificationsOpen(false);
+  };
+
+  const handleFieldAgentLogin = (session: {
+    agent: FieldAgentRecord;
+    attendance: AgentAttendanceRecord[];
+    payouts: AgentPayoutRecord[];
+  }) => {
+    setFieldAgentSession(session);
+    handleRefreshWorkforce();
+    pushNotification(
+      'sys',
+      `${session.agent.agentType === 'mechanic' ? 'Mechanic' : 'Delivery Agent'} Online`,
+      `${session.agent.name} (${session.agent.cityZone}) logged in and is eligible for dispatch.`
+    );
+  };
+
+  const handleFieldAgentLogout = async () => {
+    await logoutFieldAgentApi();
+    setFieldAgentSession(null);
+    handleRefreshWorkforce();
+  };
+
+  const handleFieldAgentDutyStatus = async (dutyStatus: AgentDutyStatus) => {
+    const res = await updateFieldAgentDutyStatusApi(dutyStatus);
+    setFieldAgentSession((prev) => (prev ? { ...prev, agent: res.agent } : null));
+    handleRefreshWorkforce();
+  };
+
+  const handleAllocateBooking = (bookingId: string, agent: FieldAgentRecord, zone: string) => {
+    const target = bookings.find((b) => b.id === bookingId);
+    handleUpdateBooking(bookingId, {
+      assigned_agent: agent.name,
+      assigned_agent_id: agent.id,
+      bay_unit: agent.bayUnit,
+      allocated_zone: zone,
+      mechanic_accepted: false,
+      status:
+        !target || target.status === 'Requested' || target.status === 'Cancelled'
+          ? 'Inspection booked'
+          : target.status,
+    });
+    pushNotification(
+      bookingId,
+      `Allocated ${bookingId} to ${agent.name}`,
+      `Assigned Type 1 Mechanic (${agent.vehicleSpecialty || '4-Wheeler'} · ${zone}).`
+    );
+  };
+
+  const handleAllocatePartOrder = (orderId: string, agent: FieldAgentRecord, zone: string) => {
+    const target = partOrders.find((o) => o.id === orderId);
+    handleUpdatePartOrder(orderId, {
+      assigned_agent: agent.name,
+      assigned_agent_id: agent.id,
+      bay_unit: agent.bayUnit,
+      delivery_zone: zone,
+      status: !target || target.status === 'Order Placed' ? 'QC & Packing' : target.status,
+      currentStepIndex: Math.max(target?.currentStepIndex ?? 0, 1),
+    });
+    pushNotification(
+      orderId,
+      `Parts Order ${orderId} Allocated`,
+      `Assigned to Delivery Agent ${agent.name} for ${zone}.`
+    );
   };
 
   const toggleAgentDutyStatus = () => {
@@ -221,6 +373,44 @@ export default function App() {
       read: false,
     };
     setNotifications((prev) => [item, ...prev]);
+  };
+
+  const handleCreatePartOrder = async (
+    newOrderData: Omit<PartDeliveryOrder, 'id' | 'orderDate' | 'trackingNumber'>
+  ): Promise<PartDeliveryOrder> => {
+    const newId = `MP-PRT-${new Date().getFullYear().toString().substring(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const newOrder: PartDeliveryOrder = {
+      ...newOrderData,
+      id: newId,
+      orderDate: 'Just now',
+      trackingNumber: `TRK-MP-${Math.floor(1000 + Math.random() * 9000)}-BLR`,
+      currentStepIndex: newOrderData.currentStepIndex ?? 0,
+      otpCode: newOrderData.otpCode || String(Math.floor(1000 + Math.random() * 9000)),
+    };
+    const updated = [newOrder, ...partOrders];
+    setPartOrders(updated);
+    saveStoredPartOrders(updated);
+    setSessionCreatedPartOrderIds((prev) => new Set([...prev, newOrder.id]));
+    pushNotification(
+      newOrder.id,
+      `Parts Order Confirmed (${newOrder.id})`,
+      `${newOrder.items.length} item(s) dispatched for ${newOrder.vehicle_target || 'vehicle'}. Live tracking active.`
+    );
+    return newOrder;
+  };
+
+  const handleUpdatePartOrder = (id: string, updates: Partial<PartDeliveryOrder>) => {
+    setPartOrders((prev) => {
+      const updated = prev.map((order) => {
+        if (order.id !== id) return order;
+        return {
+          ...order,
+          ...updates,
+        };
+      });
+      saveStoredPartOrders(updated);
+      return updated;
+    });
   };
 
   const handleCreateBooking = async (data: {
@@ -352,6 +542,7 @@ export default function App() {
     }
 
     setBookings((prev) => [newBooking, ...prev]);
+    setSessionCreatedBookingIds((prev) => new Set(prev).add(newBooking.id));
     setSelectedBookingId(newBooking.id);
 
     pushNotification(
@@ -411,14 +602,18 @@ export default function App() {
   };
 
   const scrollToSection = (sectionId: string) => {
+    setCustomerTab('booking');
     if (appMode !== 'customer') {
       switchAppMode('customer');
-      setTimeout(() => {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
-      }, 80);
-    } else {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
     }
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 380, behavior: 'smooth' });
+      }
+    }, 80);
   };
 
   return (
@@ -445,41 +640,63 @@ export default function App() {
                 className={`font-mono-tech text-[10px] uppercase px-1.5 py-0.5 border shrink-0 ${
                   appMode === 'customer'
                     ? 'bg-[#151D0C] text-[#A3E635] border-[#2A4017]'
-                    : 'bg-[#211409] text-[#FF7A00] border-[#44260F]'
+                    : appMode === 'admin'
+                    ? 'bg-[#211409] text-[#FF7A00] border-[#44260F]'
+                    : 'bg-[#131F18] text-[#34D399] border-[#214536]'
                 }`}
               >
-                {appMode === 'customer' ? 'CUSTOMER APP' : 'FIELD OPS CONSOLE'}
+                {appMode === 'customer'
+                  ? 'CUSTOMER APP'
+                  : appMode === 'admin'
+                  ? 'ADMIN PORTAL'
+                  : 'FIELD AGENT APP'}
               </span>
             </div>
 
             <div className="hidden sm:block h-5 w-px bg-[#262626]" />
 
-            {/* Dedicated Two-App Switcher Buttons */}
+            {/* Dedicated Three-Portal Switcher */}
             <div className="inline-flex w-full sm:w-auto border border-[#2A2A2A] bg-[#0E0E0E] p-0.5">
               <button
                 type="button"
                 data-testid="nav-customer-app-button"
                 onClick={() => switchAppMode('customer')}
-                className={`flex-1 sm:flex-initial px-3.5 py-2 sm:py-1 text-xs sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[32px] ${
+                className={`flex-1 sm:flex-initial px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[32px] ${
                   appMode === 'customer'
                     ? 'bg-[#FF7A00] text-black font-semibold'
                     : 'text-[#888888] hover:text-white'
                 }`}
               >
-                <span>🚗 Customer Portal</span>
+                <span>Customer Portal</span>
               </button>
               <button
                 type="button"
                 data-testid="nav-agent-app-button"
-                onClick={() => switchAppMode('agent')}
-                className={`flex-1 sm:flex-initial px-3.5 py-2 sm:py-1 text-xs sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[32px] ${
-                  appMode === 'agent'
+                onClick={() => switchAppMode('admin')}
+                className={`flex-1 sm:flex-initial px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[32px] ${
+                  appMode === 'admin'
                     ? 'bg-[#A3E635] text-black font-semibold'
                     : 'text-[#888888] hover:text-white'
                 }`}
               >
-                <span>🔧 Field Agent App</span>
-                <span className="font-mono-tech text-[10px] opacity-80">({bookings.length})</span>
+                <ShieldCheck size={12} />
+                <span>Admin Portal</span>
+                <span className="font-mono-tech text-[10px] opacity-80 tabular-nums">
+                  ({bookings.length})
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="nav-field-agent-app-button"
+                onClick={() => switchAppMode('field-agent')}
+                className={`flex-1 sm:flex-initial px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[32px] ${
+                  appMode === 'field-agent'
+                    ? 'bg-[#FF7A00] text-black font-semibold'
+                    : 'text-[#888888] hover:text-white'
+                }`}
+              >
+                <Wrench size={12} />
+                <span>Field Agent App</span>
               </button>
             </div>
           </div>
@@ -487,26 +704,6 @@ export default function App() {
         {/* Center: Navigation Links (Customer App Mode only) */}
         {appMode === 'customer' && (
           <nav className="hidden xl:flex items-center gap-5 text-xs font-medium text-[#A0A0A0]">
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerTab('booking');
-                scrollToSection('how-it-works');
-              }}
-              className="hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              How It Works
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerTab('booking');
-                scrollToSection('coverage');
-              }}
-              className="hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Coverage Hubs
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -549,6 +746,29 @@ export default function App() {
             </button>
             <button
               type="button"
+              data-testid="top-parts-store-button"
+              onClick={() => {
+                setCustomerTab('parts');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                customerTab === 'parts'
+                  ? 'text-white underline underline-offset-8 decoration-[#FF7A00]'
+                  : ''
+              }`}
+            >
+              <Package size={12} className="text-[#FF7A00]" />
+              <span>
+                Buy Spare Parts
+                {visibleCustomerPartOrders.length > 0 && (
+                  <span className="ml-1.5 px-1.5 py-0.5 bg-[#FF7A00] text-black text-[10px] font-bold rounded-xs">
+                    {visibleCustomerPartOrders.length}
+                  </span>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
               data-testid="top-service-history-button"
               onClick={() => {
                 setCustomerTab('history');
@@ -564,13 +784,9 @@ export default function App() {
               <span>
                 Service History (
                 {
-                  bookings.filter(
-                    (b) =>
-                      b.status === 'Completed' &&
-                      (!customerUser ||
-                        b.customer_name.toLowerCase() === customerUser.name.toLowerCase() ||
-                        b.phone === customerUser.phone)
-                  ).length
+                  customerUser
+                    ? visibleCustomerBookings.filter((b) => b.status === 'Completed').length
+                    : 0
                 }
                 )
               </span>
@@ -580,63 +796,39 @@ export default function App() {
 
         {/* Right Section: Separate Logins, Status, PWA & Activity */}
         <div className="flex items-center gap-3">
-          {/* Real-time Cloud Sync Pill */}
-          <div
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-[#10170A] border border-[#273B17] text-[10px] font-mono-tech text-[#A3E635]"
-            title="Real-time multi-device sync active with Google Cloud Firestore"
-          >
-            <Database size={11} className="text-[#A3E635]" />
-            <span>Firestore Live</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#A3E635] animate-pulse" />
-          </div>
-
-          {/* CUSTOMER MODE: Customer Login & Account Widget */}
-          {appMode === 'customer' && (
+          {/* CUSTOMER MODE: Authenticated Customer Profile Badge */}
+          {appMode === 'customer' && customerUser && (
             <div className="flex items-center gap-2">
-              {customerUser ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="customer-account-btn"
-                    onClick={() => setCustomerAuthModalOpen(true)}
-                    className="px-2.5 py-1 bg-[#141414] hover:bg-[#1E1E1E] border border-[#303030] hover:border-[#FF7A00] text-xs text-white inline-flex items-center gap-2 cursor-pointer transition-colors"
-                    title="Manage Customer Profile & Saved Vehicles"
-                  >
-                    <div className="w-5 h-5 rounded-full bg-[#FF7A00]/20 text-[#FF7A00] grid place-items-center text-[11px] font-bold">
-                      {customerUser.name.charAt(0)}
-                    </div>
-                    <span className="font-medium truncate max-w-[110px] sm:max-w-[140px]">
-                      {customerUser.name}
-                    </span>
-                    <span className="hidden md:inline font-mono-tech text-[10px] text-[#A3E635]">
-                      {customerUser.membership_tier.split(' ')[0]}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCustomerLogout}
-                    className="p-1.5 text-[#777777] hover:text-[#FF7A00] transition-colors cursor-pointer"
-                    title="Sign Out of Customer Account"
-                  >
-                    <LogOut size={14} />
-                  </button>
+              <button
+                type="button"
+                data-testid="customer-account-btn"
+                onClick={() => setCustomerAuthModalOpen(true)}
+                className="px-2.5 py-1 bg-[#141414] hover:bg-[#1E1E1E] border border-[#303030] hover:border-[#FF7A00] text-xs text-white inline-flex items-center gap-2 cursor-pointer transition-colors"
+                title="Manage Customer Profile & Saved Vehicles"
+              >
+                <div className="w-5 h-5 rounded-full bg-[#FF7A00]/20 text-[#FF7A00] grid place-items-center text-[11px] font-bold">
+                  {customerUser.name.charAt(0)}
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="customer-login-btn"
-                  onClick={() => setCustomerAuthModalOpen(true)}
-                  className="px-3 py-1 bg-[#1A1108] hover:bg-[#28180A] border border-[#FF7A00]/60 hover:border-[#FF7A00] text-xs font-semibold text-[#FF7A00] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <User size={13} />
-                  <span>Customer Login</span>
-                </button>
-              )}
+                <span className="font-medium truncate max-w-[110px] sm:max-w-[140px]">
+                  {customerUser.name}
+                </span>
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#A3E635]">
+                  {customerUser.membership_tier.split(' ')[0]}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCustomerLogout}
+                className="p-1.5 text-[#777777] hover:text-[#FF7A00] transition-colors cursor-pointer"
+                title="Sign Out of Customer Account"
+              >
+                <LogOut size={14} />
+              </button>
             </div>
           )}
 
-          {/* AGENT MODE: Technician Authentication Badge & Status */}
-          {appMode === 'agent' && (
+          {/* ADMIN MODE: Admin Authentication Badge */}
+          {appMode === 'admin' && (
             <div className="flex items-center gap-2 sm:gap-3">
               {agentUser ? (
                 <>
@@ -655,41 +847,60 @@ export default function App() {
                         </span>
                       </div>
                       <span className="text-[10px] font-mono-tech text-[#888888] block">
-                        {agentUser.bay_unit}
+                        Admin Portal
                       </span>
                     </div>
                   </div>
 
-                  {/* Shift Duty Status Pill */}
-                  <button
-                    type="button"
-                    onClick={toggleAgentDutyStatus}
-                    className={`px-2 py-0.5 text-[10px] font-mono-tech border transition-colors cursor-pointer hidden md:flex items-center gap-1 ${
-                      agentUser.status === 'On Duty'
-                        ? 'bg-[#121B0A] text-[#A3E635] border-[#2A4017]'
-                        : agentUser.status === 'On Break'
-                        ? 'bg-[#241D08] text-[#FACC15] border-[#4A3B10]'
-                        : 'bg-[#201010] text-[#EF4444] border-[#451818]'
-                    }`}
-                    title="Click to toggle Shift Duty Status"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                    <span>{agentUser.status.toUpperCase()}</span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={handleAgentLogout}
-                    className="px-2.5 py-1 bg-[#181818] hover:bg-[#242424] border border-[#333333] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#AAAAAA] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
-                    title="Sign Out of Field Agent Console"
+                    className="px-2.5 py-1 bg-[#181818] hover:bg-[#242424] border border-[#333333] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#AAAAAA] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    title="Sign Out of Admin Portal"
                   >
                     <LogOut size={12} />
                     <span className="hidden sm:inline">Logout</span>
                   </button>
                 </>
               ) : (
-                <span className="font-mono-tech text-[11px] text-[#FF7A00] bg-[#1E1208] border border-[#FF7A00]/40 px-2.5 py-1">
-                  Technician Login Required
+                <span className="font-mono-tech text-[11px] text-[#FF7A00] bg-[#1E1208] border border-[#FF7A00]/40 px-2.5 py-1 whitespace-nowrap shrink-0">
+                  Admin Login Required
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* FIELD AGENT MODE: Logged-in Mechanic or Delivery Agent Badge */}
+          {appMode === 'field-agent' && (
+            <div className="flex items-center gap-2 sm:gap-3">
+              {fieldAgentSession ? (
+                <>
+                  <div className="hidden sm:block text-left">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-white">
+                        {fieldAgentSession.agent.name}
+                      </span>
+                      <span className="font-mono-tech text-[10px] text-[#A3E635]">
+                        {fieldAgentSession.agent.agentType === 'mechanic' ? 'TYPE 1' : 'TYPE 2'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono-tech text-[#888888] block">
+                      {fieldAgentSession.agent.cityZone}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFieldAgentLogout}
+                    className="px-2.5 py-1 bg-[#181818] hover:bg-[#242424] border border-[#333333] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#AAAAAA] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    title="End Shift & Sign Out"
+                  >
+                    <LogOut size={12} />
+                    <span className="hidden sm:inline">Logout</span>
+                  </button>
+                </>
+              ) : (
+                <span className="font-mono-tech text-[11px] text-[#A3E635] bg-[#131F0B] border border-[#2C4718] px-2.5 py-1 whitespace-nowrap shrink-0">
+                  Field Agent Login
                 </span>
               )}
             </div>
@@ -707,8 +918,8 @@ export default function App() {
             <span className="hidden lg:inline">Install App</span>
           </button>
 
-          {/* Activity Center Bell — ONLY shown in Agent Portal */}
-          {appMode === 'agent' && (
+          {/* Activity Center Bell — ONLY shown inside Admin Portal AFTER logged in */}
+          {appMode === 'admin' && Boolean(agentUser) && (
             <div className="relative">
               <button
                 type="button"
@@ -723,7 +934,7 @@ export default function App() {
                 aria-label="View notifications activity center"
               >
                 <Bell size={13} className="text-[#FF7A00]" />
-                <span className="font-mono-tech text-[11px]">
+                <span className="font-mono-tech text-[11px] tabular-nums">
                   Activity ({unreadCount > 0 ? `${unreadCount} new` : notifications.length})
                 </span>
               </button>
@@ -787,38 +998,38 @@ export default function App() {
     </header>
 
       {/* ============================================================== */}
-      {/* 2. MAIN VIEWPORT: SEPARATE CUSTOMER APP vs SEPARATE AGENT APP  */}
+      {/* 2. MAIN VIEWPORT: CUSTOMER | ADMIN PORTAL | FIELD AGENT APP    */}
       {/* ============================================================== */}
       <main className="flex-1">
         {appMode === 'customer' ? (
           /* ================= MECHAPRO CUSTOMER APP & WEBSITE ================= */
           <CustomerLanding
-            bookings={bookings}
+            bookings={visibleCustomerBookings}
             selectedBookingId={selectedBookingId}
             onSelectBookingId={setSelectedBookingId}
             onCreateBooking={handleCreateBooking}
             onApproveEstimate={handleApproveEstimate}
             currentTab={customerTab}
             onTabChange={setCustomerTab}
+            partOrders={visibleCustomerPartOrders}
+            onCreatePartOrder={handleCreatePartOrder}
             currentCustomer={customerUser}
             onOpenCustomerAuth={() => setCustomerAuthModalOpen(true)}
             onLogoutCustomer={handleCustomerLogout}
             onSwitchToOps={(bookingId) => {
               if (bookingId) setSelectedBookingId(bookingId);
-              switchAppMode('agent');
+              switchAppMode('admin');
             }}
           />
-        ) : (
-          /* ================= MECHAPRO FIELD AGENT CONSOLE ================= */
+        ) : appMode === 'admin' ? (
+          /* ================= MECHAPRO ADMIN PORTAL ================= */
           <div>
             {!agentUser ? (
-              /* Agent Login Terminal Screen if not authenticated */
               <AgentLoginScreen
                 onLogin={handleAgentLogin}
                 onSwitchToCustomer={() => switchAppMode('customer')}
               />
             ) : (
-              /* Authenticated Field Agent Console & Live Operations */
               <div className="max-w-[1360px] mx-auto">
                 <AgentDashboard
                   bookings={bookings}
@@ -826,8 +1037,16 @@ export default function App() {
                   onSelectBookingId={setSelectedBookingId}
                   onUpdateBooking={handleUpdateBooking}
                   onCreateBooking={handleCreateBooking}
+                  partOrders={partOrders}
+                  onUpdatePartOrder={handleUpdatePartOrder}
                   currentAgent={agentUser}
                   onLogoutAgent={handleAgentLogout}
+                  fieldAgents={fieldAgents}
+                  attendanceRecords={attendanceRecords}
+                  payoutRecords={payoutRecords}
+                  onRefreshWorkforce={handleRefreshWorkforce}
+                  onAllocateBooking={handleAllocateBooking}
+                  onAllocatePartOrder={handleAllocatePartOrder}
                   onSwitchToCustomerBook={() => {
                     switchAppMode('customer');
                     setTimeout(() => {
@@ -836,6 +1055,29 @@ export default function App() {
                   }}
                 />
               </div>
+            )}
+          </div>
+        ) : (
+          /* ================= MECHAPRO FIELD AGENT APP (TYPE 1 & TYPE 2) ================= */
+          <div>
+            {!fieldAgentSession ? (
+              <FieldAgentLoginScreen
+                onLogin={handleFieldAgentLogin}
+                onSwitchToCustomer={() => switchAppMode('customer')}
+                onSwitchToAdmin={() => switchAppMode('admin')}
+              />
+            ) : (
+              <FieldAgentPortal
+                agent={fieldAgentSession.agent}
+                attendance={fieldAgentSession.attendance}
+                payouts={fieldAgentSession.payouts}
+                bookings={bookings}
+                partOrders={partOrders}
+                onUpdateBooking={handleUpdateBooking}
+                onUpdatePartOrder={handleUpdatePartOrder}
+                onChangeDutyStatus={handleFieldAgentDutyStatus}
+                onLogout={handleFieldAgentLogout}
+              />
             )}
           </div>
         )}
@@ -852,11 +1094,15 @@ export default function App() {
                 MECHAPRO
               </span>
               <span className="font-mono-tech text-[10px] text-[#888888]">
-                {appMode === 'customer' ? '/ CUSTOMER APP & PORTAL' : '/ FIELD AGENT OPS'}
+                {appMode === 'customer'
+                  ? '/ CUSTOMER APP & PORTAL'
+                  : appMode === 'admin'
+                  ? '/ ADMIN PORTAL'
+                  : '/ FIELD AGENT APP'}
               </span>
             </div>
             <p className="text-xs text-[#777777] mt-1">
-              Doorstep vehicle inspection, periodic maintenance & transparent mobile repair bays with 12-month warranty.
+              On-demand vehicle inspection, periodic maintenance &amp; transparent mobile repair bays with 12-month warranty.
             </p>
           </div>
 
@@ -868,16 +1114,25 @@ export default function App() {
                 appMode === 'customer' ? 'text-white font-semibold underline' : 'hover:text-white'
               }`}
             >
-              Customer App & Portal
+              Customer Portal
             </button>
             <button
               type="button"
-              onClick={() => switchAppMode('agent')}
+              onClick={() => switchAppMode('admin')}
               className={`cursor-pointer transition-colors ${
-                appMode === 'agent' ? 'text-[#A3E635] font-semibold underline' : 'hover:text-white'
+                appMode === 'admin' ? 'text-[#A3E635] font-semibold underline' : 'hover:text-white'
               }`}
             >
-              Field Agent Console
+              Admin Portal
+            </button>
+            <button
+              type="button"
+              onClick={() => switchAppMode('field-agent')}
+              className={`cursor-pointer transition-colors ${
+                appMode === 'field-agent' ? 'text-[#FF7A00] font-semibold underline' : 'hover:text-white'
+              }`}
+            >
+              Field Agent App
             </button>
             <button
               type="button"
@@ -919,6 +1174,21 @@ export default function App() {
       <PWAInstallModal
         isOpen={installModalOpen}
         onClose={() => setInstallModalOpen(false)}
+      />
+
+      {/* Multi-turn Gemini Assistant Chatbot */}
+      <MechaproChatbot
+        appMode={appMode === 'customer' ? 'customer' : 'agent'}
+        activeTab={
+          appMode === 'customer'
+            ? customerTab
+            : appMode === 'admin'
+            ? 'admin-portal'
+            : 'field-agent'
+        }
+        bookingsCount={bookings.length}
+        customerSignedIn={Boolean(customerUser)}
+        staffSignedIn={Boolean(agentUser || fieldAgentSession)}
       />
     </div>
   );

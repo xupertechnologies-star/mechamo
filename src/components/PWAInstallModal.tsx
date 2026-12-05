@@ -41,8 +41,8 @@ export function PWAInstallModal({ isOpen, onClose }: PWAInstallModalProps) {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'Mechapro — Doorstep Car Care',
-          text: 'Book certified mobile mechanics with dealer-grade workshop vans directly to your doorstep.',
+          title: 'Mechapro — Mobile Car & Bike Care',
+          text: 'Book certified master mechanics with dealer-grade mobile workshop vans directly to your location.',
           url: appUrl,
         });
       } catch (err) {

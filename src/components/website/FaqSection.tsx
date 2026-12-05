@@ -12,7 +12,7 @@ export function FaqSection() {
 
   const faqs: FaqItem[] = [
     {
-      category: 'Doorstep Logistics',
+      category: 'Service Logistics',
       question: 'Do I need a private closed garage or does an open apartment parking slot work?',
       answer:
         'Any standard car parking slot is sufficient! Whether it is your apartment basement, an open society parking bay, an office driveway, or a quiet residential curbside. Our mobile workshop vans are 100% self-powered (equipped with high-output inverters and silent lithium storage) and carry zero-spill hydraulic extraction pans, so we require zero electricity or water from your premises.',
@@ -43,7 +43,7 @@ export function FaqSection() {
     },
     {
       category: 'Warranty & Invoicing',
-      question: 'What warranty is provided on doorstep repairs?',
+      question: 'What warranty is provided on mobile workshop repairs?',
       answer:
         'All periodic services and mechanical repairs carry our 12-Month / 10,000 km nationwide warranty. Your warranty certificate and digital service invoice are automatically saved in your Mechapro portal and backed by our cloud database.',
     },
@@ -68,7 +68,7 @@ export function FaqSection() {
           </h2>
           <p className="text-sm sm:text-base text-[#999999] mt-3 leading-relaxed">
             Everything you need to know about our mobile service vans, parts sourcing, warranty terms,
-            and doorstep logistics.
+            and on-site service logistics.
           </p>
         </div>
 

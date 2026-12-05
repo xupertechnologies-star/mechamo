@@ -67,7 +67,7 @@ export function ComparisonMatrix() {
             Why Car Owners Are Ditching Dealership Waiting Rooms.
           </h2>
           <p className="text-sm sm:text-base text-[#999999] mt-3 leading-relaxed">
-            See how Mechapro’s doorstep mobile engineering compares to authorized dealerships and
+            See how Mechapro’s mobile workshop engineering compares to authorized dealerships and
             traditional street garages.
           </p>
         </div>
@@ -83,7 +83,7 @@ export function ComparisonMatrix() {
                 <th className="p-4 sm:p-5 text-xs font-mono-tech text-[#FF7A00] uppercase tracking-wider w-1/3 bg-[#1C150A]/70 border-x border-[#332514]">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-[#FF7A00]" />
-                    <span>MECHAPRO DOORSTEP</span>
+                    <span>MECHAPRO MOBILE BAY</span>
                   </div>
                 </th>
                 <th className="p-4 sm:p-5 text-xs font-mono-tech text-[#888888] uppercase tracking-wider w-1/5">
@@ -149,7 +149,7 @@ export function ComparisonMatrix() {
             href="#book-visit"
             className="text-xs font-mono-tech text-[#FF7A00] hover:text-white uppercase tracking-wider underline underline-offset-4"
           >
-            Experience Doorstep Transparency Today →
+            Experience Transparent Pricing Today →
           </a>
         </div>
       </div>

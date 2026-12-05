@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,6 +29,7 @@ import {
   Video,
   Wrench,
   X,
+  Package,
 } from 'lucide-react';
 import {
   Booking,
@@ -38,14 +39,19 @@ import {
   ENGINE_IMAGE_PATH,
   formatINR,
   LOGGED_IN_CUSTOMER,
+  PartDeliveryOrder,
 } from '../data/seedData';
 import { StatusIndicator, Timeline } from './Timeline';
 import { CalendarPicker, ClockSlotPicker, formatReadableDate } from './DateTimePicker';
 import { ServiceHistory } from './ServiceHistory';
+import { CustomerPartsStore } from './CustomerPartsStore';
+import {
+  RegistrationCardScanner,
+  ExtractedRCDetails,
+  matchExtractedToCatalog,
+} from './RegistrationCardScanner';
 import { getStoredVehicleModels, VehicleModel, VehicleType, isTwoWheeler } from '../data/vehicleCatalog';
-import { HowItWorks } from './website/HowItWorks';
 import { ComparisonMatrix } from './website/ComparisonMatrix';
-import { CoverageHubs } from './website/CoverageHubs';
 import { Testimonials } from './website/Testimonials';
 import { EmergencySOS } from './website/EmergencySOS';
 import { FaqSection } from './website/FaqSection';
@@ -71,8 +77,10 @@ interface CustomerLandingProps {
   }) => Booking | Promise<Booking>;
   onApproveEstimate: (bookingId: string) => void;
   onSwitchToOps: (bookingId?: string) => void;
-  currentTab?: 'booking' | 'history';
-  onTabChange?: (tab: 'booking' | 'history') => void;
+  currentTab?: 'booking' | 'parts' | 'history';
+  onTabChange?: (tab: 'booking' | 'parts' | 'history') => void;
+  partOrders?: PartDeliveryOrder[];
+  onCreatePartOrder?: (order: Omit<PartDeliveryOrder, 'id' | 'orderDate' | 'trackingNumber'>) => Promise<PartDeliveryOrder>;
   currentCustomer?: CustomerProfile | null;
   onOpenCustomerAuth?: () => void;
   onLogoutCustomer?: () => void;
@@ -87,6 +95,8 @@ export function CustomerLanding({
   onSwitchToOps,
   currentTab,
   onTabChange,
+  partOrders = [],
+  onCreatePartOrder,
   currentCustomer,
   onOpenCustomerAuth,
   onLogoutCustomer,
@@ -97,6 +107,28 @@ export function CustomerLanding({
   const [formError, setFormError] = useState<string>('');
 
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const bookingWizardRef = useRef<HTMLDivElement>(null);
+
+  const scrollToWizardTop = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = bookingWizardRef.current || document.getElementById('book-visit');
+        if (!el) return;
+        const header = document.querySelector('header');
+        const headerOffset = header ? header.getBoundingClientRect().height + 16 : 80;
+        const targetTop = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({
+          top: Math.max(0, targetTop),
+          behavior: 'smooth',
+        });
+      });
+    });
+  };
+
+  const goToStep = (step: 1 | 2 | 3 | 4) => {
+    setCurrentStep(step);
+    scrollToWizardTop();
+  };
 
   // Inline Validation Errors per field
   const [errors, setErrors] = useState<{
@@ -142,9 +174,13 @@ export function CustomerLanding({
   const [selectedYear, setSelectedYear] = useState<number>(
     initialIsBike ? 2022 : 2021
   );
-  const [regPlate, setRegPlate] = useState<string>(
-    initialIsBike ? 'KA 05 RE 3500' : 'KA 01 MJ 2846'
-  );
+  const [regPlate, setRegPlate] = useState<string>(() => {
+    if (currentCustomer?.default_vehicle) {
+      const parts = currentCustomer.default_vehicle.split('·');
+      return parts.length > 1 ? parts[1].trim() : '';
+    }
+    return '';
+  });
   const [selectedFuelType, setSelectedFuelType] = useState<Booking['fuel_type']>('Petrol');
   const [manualVehicleMode, setManualVehicleMode] = useState<boolean>(false);
 
@@ -178,7 +214,7 @@ export function CustomerLanding({
       newErrors.phone = 'Please enter a valid 10-digit mobile number for dispatch updates.';
     }
     if (!form.address.trim() || form.address.trim().length < 5) {
-      newErrors.address = 'Please provide your doorstep address / locality for our mobile van.';
+      newErrors.address = 'Please provide your service location / address for our mobile van.';
     }
     setErrors((prev) => ({ ...prev, ...newErrors }));
     const ok = Object.keys(newErrors).length === 0;
@@ -201,8 +237,8 @@ export function CustomerLanding({
       vehicle:
         initialCust?.default_vehicle ||
         (initialIsBike
-          ? '2022 Royal Enfield Classic 350 · KA 05 RE 3500'
-          : '2021 Hyundai Creta · KA 01 MJ 2846'),
+          ? '2022 Royal Enfield Classic 350'
+          : '2021 Hyundai Creta'),
       fuel_type: (initialCust?.fuel_type || 'Petrol') as Booking['fuel_type'],
       service_type: 'Regular service' as Booking['service_type'],
       preferred_date: formatReadableDate(tom),
@@ -213,6 +249,9 @@ export function CustomerLanding({
 
   useEffect(() => {
     if (currentCustomer) {
+      const parts = currentCustomer.default_vehicle?.split('·');
+      const plate = parts && parts.length > 1 ? parts[1].trim() : '';
+      if (plate) setRegPlate(plate);
       setForm((prev) => ({
         ...prev,
         customer_name: currentCustomer.name,
@@ -225,7 +264,8 @@ export function CustomerLanding({
   }, [currentCustomer]);
 
   const activeBooking =
-    bookings.find((b) => b.id === selectedBookingId) || bookings[0];
+    bookings.find((b) => b.id === selectedBookingId) ||
+    (bookings.length > 0 ? bookings[0] : null);
 
   const activeTotal = (activeBooking?.cost_items || []).reduce(
     (sum, item) => sum + Number(item.amount),
@@ -270,7 +310,7 @@ export function CustomerLanding({
       newErrors.phone = 'Please enter a valid 10-digit mobile number for dispatch updates.';
     }
     if (!form.address.trim() || form.address.trim().length < 5) {
-      newErrors.address = 'Please provide your doorstep address / locality for our mobile van.';
+      newErrors.address = 'Please provide your service address / locality for our mobile van.';
     }
     if (!form.vehicle.trim() || form.vehicle.trim().length < 3) {
       newErrors.vehicle = 'Please specify your vehicle make, model, and registration plate.';
@@ -290,10 +330,27 @@ export function CustomerLanding({
     e.preventDefault();
     if (isSubmitting) return;
 
+    // Check Step 1 (Vehicle)
+    if (!validateStep1()) {
+      setCurrentStep(1);
+      setFormError('Please select or specify your vehicle details.');
+      document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    // Check Step 3 (Contact & Address)
+    if (!validateStep3()) {
+      setCurrentStep(3);
+      setFormError('Please provide your name, mobile phone, and service location so our mobile workshop can reach you.');
+      document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
     if (!validateForm()) return;
 
     setIsSubmitting(true);
     setSubmissionError('');
+    setFormError('');
 
     try {
       const created = await onCreateBooking({
@@ -306,6 +363,9 @@ export function CustomerLanding({
 
       setSubmittedBooking(created);
       onSelectBookingId(created.id);
+      setTimeout(() => {
+        document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -330,10 +390,9 @@ export function CustomerLanding({
         setSelectedModel(defaultBike.model);
         const y = defaultBike.years[0] || 2022;
         setSelectedYear(y);
-        const reg = (defaultBike.defaultRegPrefix || 'KA 05 RE') + ' 3500';
-        setRegPlate(reg);
+        const plateSuffix = regPlate.trim() ? ` · ${regPlate.trim()}` : '';
         setSelectedFuelType('Petrol');
-        updateField('vehicle', `${y} ${defaultBike.brand} ${defaultBike.model} · ${reg}`);
+        updateField('vehicle', `${y} ${defaultBike.brand} ${defaultBike.model}${plateSuffix}`);
       }
     } else {
       const defaultCar =
@@ -343,10 +402,9 @@ export function CustomerLanding({
         setSelectedModel(defaultCar.model);
         const y = defaultCar.years[0] || 2021;
         setSelectedYear(y);
-        const reg = (defaultCar.defaultRegPrefix || 'KA 01 MJ') + ' 2846';
-        setRegPlate(reg);
+        const plateSuffix = regPlate.trim() ? ` · ${regPlate.trim()}` : '';
         setSelectedFuelType('Petrol');
-        updateField('vehicle', `${y} ${defaultCar.brand} ${defaultCar.model} · ${reg}`);
+        updateField('vehicle', `${y} ${defaultCar.brand} ${defaultCar.model}${plateSuffix}`);
       }
     }
     setPreloadedCostItems([]);
@@ -415,7 +473,7 @@ export function CustomerLanding({
     }, 80);
   };
 
-  const [activeTab, setActiveTab] = useState<'booking' | 'history'>(currentTab || 'booking');
+  const [activeTab, setActiveTab] = useState<'booking' | 'parts' | 'history'>(currentTab || 'booking');
 
   useEffect(() => {
     if (currentTab && currentTab !== activeTab) {
@@ -423,23 +481,23 @@ export function CustomerLanding({
     }
   }, [currentTab]);
 
-  const setTab = (newTab: 'booking' | 'history') => {
+  const setTab = (newTab: 'booking' | 'parts' | 'history') => {
     setActiveTab(newTab);
     if (onTabChange) onTabChange(newTab);
   };
 
-  const effectiveCustomer = currentCustomer || LOGGED_IN_CUSTOMER;
-
-  const completedCount = bookings.filter((b) => {
-    if (b.status !== 'Completed') return false;
-    if (currentCustomer) {
-      return (
-        b.customer_name.toLowerCase() === currentCustomer.name.toLowerCase() ||
-        b.phone === currentCustomer.phone
-      );
-    }
-    return true;
-  }).length;
+  const completedCount = useMemo(() => {
+    if (!currentCustomer) return 0;
+    const custName = currentCustomer.name.trim().toLowerCase();
+    const custPhone = currentCustomer.phone.trim();
+    return bookings.filter(
+      (b) =>
+        b.status === 'Completed' &&
+        ((b.customer_id && b.customer_id === currentCustomer.id) ||
+          b.phone === custPhone ||
+          (b.customer_name && b.customer_name.trim().toLowerCase() === custName))
+    ).length;
+  }, [bookings, currentCustomer]);
 
   const handleRebookService = (
     serviceType: Booking['service_type'],
@@ -453,14 +511,14 @@ export function CustomerLanding({
     setSelectedVehicleCategory(bikeVehicle ? '2-Wheeler' : '4-Wheeler');
     setForm((prev) => ({
       ...prev,
-      customer_name: effectiveCustomer.name,
-      phone: effectiveCustomer.phone,
-      address: effectiveCustomer.default_address,
-      vehicle: vehicle || effectiveCustomer.default_vehicle,
+      customer_name: currentCustomer?.name || prev.customer_name,
+      phone: currentCustomer?.phone || prev.phone,
+      address: currentCustomer?.default_address || prev.address,
+      vehicle: vehicle || currentCustomer?.default_vehicle || prev.vehicle,
       service_type: serviceType,
       preferred_date: formatReadableDate(tom),
       preferred_time: '10:00 AM – 12:00 PM',
-      problem_description: problemNote || `Scheduled doorstep ${serviceType}.`,
+      problem_description: problemNote || `Scheduled mobile ${serviceType}.`,
     }));
     setTimeout(() => {
       document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
@@ -475,7 +533,8 @@ export function CustomerLanding({
       setSelectedModel(firstModel.model);
       const chosenYear = firstModel.years.includes(selectedYear) ? selectedYear : firstModel.years[0];
       setSelectedYear(chosenYear);
-      const formatted = `${chosenYear} ${brand} ${firstModel.model} · ${regPlate.trim() || firstModel.defaultRegPrefix + ' 1001'}`;
+      const plateSuffix = regPlate.trim() ? ` · ${regPlate.trim()}` : '';
+      const formatted = `${chosenYear} ${brand} ${firstModel.model}${plateSuffix}`;
       updateField('vehicle', formatted);
     }
   };
@@ -486,38 +545,62 @@ export function CustomerLanding({
     if (modelDef) {
       const chosenYear = modelDef.years.includes(selectedYear) ? selectedYear : modelDef.years[0];
       setSelectedYear(chosenYear);
-      const formatted = `${chosenYear} ${selectedBrand} ${modelName} · ${regPlate.trim() || modelDef.defaultRegPrefix + ' 1001'}`;
+      const plateSuffix = regPlate.trim() ? ` · ${regPlate.trim()}` : '';
+      const formatted = `${chosenYear} ${selectedBrand} ${modelName}${plateSuffix}`;
       updateField('vehicle', formatted);
     }
   };
 
   const handleYearSelect = (yearNum: number) => {
     setSelectedYear(yearNum);
-    const formatted = `${yearNum} ${selectedBrand} ${selectedModel} · ${regPlate.trim() || (selectedVehicleCategory === '2-Wheeler' ? 'KA 05 RE 3500' : 'KA 01 MJ 2846')}`;
+    const plateSuffix = regPlate.trim() ? ` · ${regPlate.trim()}` : '';
+    const formatted = `${yearNum} ${selectedBrand} ${selectedModel}${plateSuffix}`;
     updateField('vehicle', formatted);
   };
 
   const handleRegPlateChange = (plateStr: string) => {
     setRegPlate(plateStr);
-    const formatted = `${selectedYear} ${selectedBrand} ${selectedModel} · ${plateStr.trim() || (selectedVehicleCategory === '2-Wheeler' ? 'KA 05 RE 3500' : 'KA 01 MJ 2846')}`;
+    const plateSuffix = plateStr.trim() ? ` · ${plateStr.trim()}` : '';
+    const formatted = `${selectedYear} ${selectedBrand} ${selectedModel}${plateSuffix}`;
     updateField('vehicle', formatted);
   };
 
-  const quickSelectCar = (brand: string, model: string, year: number, reg: string) => {
-    const isBike = isTwoWheeler(brand + ' ' + model);
-    setSelectedVehicleCategory(isBike ? '2-Wheeler' : '4-Wheeler');
-    setSelectedBrand(brand);
-    setSelectedModel(model);
-    setSelectedYear(year);
-    setRegPlate(reg);
-    updateField('vehicle', `${year} ${brand} ${model} · ${reg}`);
+  const handleRCExtracted = (details: ExtractedRCDetails) => {
+    const match = matchExtractedToCatalog(details, vehicleCatalog);
+    setSelectedVehicleCategory(match.vehicleType);
+    setRegPlate(match.registrationNumber);
+    setSelectedFuelType(match.fuelType);
+    updateField('fuel_type', match.fuelType);
+
+    if (match.usedExactCatalogMatch && match.matchedModel) {
+      setManualVehicleMode(false);
+      setSelectedBrand(match.matchedModel.brand);
+      setSelectedModel(match.matchedModel.model);
+      const bestYear = match.matchedModel.years.includes(match.year)
+        ? match.year
+        : match.matchedModel.years[match.matchedModel.years.length - 1] || match.year;
+      setSelectedYear(bestYear);
+    } else {
+      setManualVehicleMode(true);
+      setSelectedYear(match.year);
+    }
+
+    updateField('vehicle', match.formattedVehicleString);
+    if (details.ownerName && !form.customer_name.trim()) {
+      updateField('customer_name', details.ownerName);
+    }
+    if (details.ownerAddress && !form.address.trim()) {
+      updateField('address', details.ownerAddress);
+    }
+    setPreloadedCostItems([]);
+    setAppliedPackageName('');
   };
 
   const handleTriggerSOS = (issueType: string) => {
     updateField('service_type', 'Repair');
     updateField(
       'problem_description',
-      `EMERGENCY BREAKDOWN HOTLINE: ${issueType}. Mobile service bay requested for immediate roadside/doorstep dispatch for ${selectedVehicleCategory}.`
+      `EMERGENCY BREAKDOWN HOTLINE: ${issueType}. Mobile service bay requested for immediate roadside dispatch for ${selectedVehicleCategory}.`
     );
     setCurrentStep(2);
     document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
@@ -530,7 +613,7 @@ export function CustomerLanding({
         case 'Regular service':
           return { baseCost: 1299, duration: '45–60 mins', label: 'Periodic 30-Point Bike Service & 4T Lube' };
         case 'Wash & wipe':
-          return { baseCost: 499, duration: '30–45 mins', label: 'Doorstep Bike Snow Foam Wash & Lube' };
+          return { baseCost: 499, duration: '30–45 mins', label: 'Bike Snow Foam Wash & Lube' };
         case 'Inspection only':
           return { baseCost: 699, duration: '30–45 mins', label: '30-Point Roadworthiness & Electrical Check' };
         case 'Repair & service':
@@ -544,7 +627,7 @@ export function CustomerLanding({
       case 'Regular service':
         return { baseCost: 4200, duration: '90–120 mins', label: 'Periodic 50-Point Maintenance' };
       case 'Wash & wipe':
-        return { baseCost: 1499, duration: '45–60 mins', label: 'Doorstep Eco-Wash & Vacuum' };
+        return { baseCost: 1499, duration: '45–60 mins', label: 'Mobile Eco-Wash & Vacuum' };
       case 'Inspection only':
         return { baseCost: 1499, duration: '45–60 mins', label: '50-Point Pre-Purchase & Brake Audit' };
       case 'Repair & service':
@@ -583,6 +666,21 @@ export function CustomerLanding({
             >
               <Wrench size={13} />
               <span>Service Booking & Live Status</span>
+            </button>
+            <button
+              type="button"
+              data-testid="customer-parts-tab-button"
+              onClick={() => setTab('parts')}
+              className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[38px] flex items-center gap-1.5 ${
+                activeTab === 'parts'
+                  ? 'bg-[#FF7A00] text-black shadow-xs'
+                  : 'text-[#888888] hover:text-white'
+              }`}
+            >
+              <Package size={13} />
+              <span>
+                Buy OEM Spare Parts ({partOrders.length})
+              </span>
             </button>
             <button
               type="button"
@@ -637,13 +735,22 @@ export function CustomerLanding({
         </div>
       </div>
 
-      {activeTab === 'history' ? (
+      {activeTab === 'parts' ? (
+        <CustomerPartsStore
+          orders={partOrders}
+          onCreateOrder={onCreatePartOrder || (async (o) => o as any)}
+          currentCustomer={currentCustomer}
+          onOpenCustomerAuth={onOpenCustomerAuth}
+          onBackToBooking={() => setTab('booking')}
+        />
+      ) : activeTab === 'history' ? (
         <ServiceHistory
           bookings={bookings}
-          currentCustomer={effectiveCustomer}
+          currentCustomer={currentCustomer}
           onSelectBooking={onSelectBookingId}
           onRebookService={handleRebookService}
           onBookNewVisit={() => setTab('booking')}
+          onOpenCustomerAuth={onOpenCustomerAuth}
         />
       ) : (
         <>
@@ -665,8 +772,35 @@ export function CustomerLanding({
                   Dealer-grade mobile workshop vans arrive at your home or workplace equipped with OBD-II diagnostic tablets, certified technicians, OEM spare parts, and transparent upfront pricing.
                 </p>
 
+                {/* Primary Booking Call-to-Action Buttons */}
+                <div className="mt-7 flex flex-wrap items-center gap-3.5">
+                  <button
+                    type="button"
+                    data-testid="hero-book-service-btn"
+                    onClick={() => {
+                      setTab('booking');
+                      setCurrentStep(1);
+                      document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="px-7 py-3.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs sm:text-sm font-bold uppercase tracking-wider inline-flex items-center gap-2.5 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer shadow-lg rounded-xs"
+                  >
+                    <span>Book Service Now</span>
+                    <ArrowRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('booking');
+                      document.getElementById('why-mechapro')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="px-5 py-3.5 border border-[#333333] hover:border-white text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer rounded-xs"
+                  >
+                    Why Mechapro
+                  </button>
+                </div>
+
                 {/* Interactive Category Starters */}
-                <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
+                <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
                   <button
                     type="button"
                     onClick={() => {
@@ -793,7 +927,7 @@ export function CustomerLanding({
                       BOOKING CONFIRMED · {submittedBooking.id}
                     </span>
                     <h3 className="font-display text-2xl sm:text-3xl font-semibold text-white mt-2">
-                      Doorstep Mobile Bay Dispatched
+                      Mobile Workshop Dispatched
                     </h3>
                     <p className="text-xs sm:text-sm text-[#999999] max-w-md mx-auto mt-2 leading-relaxed">
                       Your booking for <strong className="text-white">{submittedBooking.vehicle}</strong> is
@@ -825,7 +959,7 @@ export function CustomerLanding({
                         data-testid="track-booking-button"
                         onClick={() => {
                           setSubmittedBooking(null);
-                          setCurrentStep(1);
+                          goToStep(1);
                         }}
                         className="px-4 py-2.5 border border-[#444444] hover:border-white text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer min-h-[44px]"
                       >
@@ -845,7 +979,10 @@ export function CustomerLanding({
                   </div>
                 ) : (
                   /* ================= INTERACTIVE GUIDED STEP-BY-STEP WIZARD ================= */
-                  <div className="border border-[#262626] bg-[#111111] overflow-hidden">
+                  <div
+                    ref={bookingWizardRef}
+                    className="border border-[#262626] bg-[#111111] overflow-hidden scroll-mt-24"
+                  >
                     {/* Stepper Progress Bar */}
                     <div className="border-b border-[#222222] bg-[#0E0E0E] p-3 sm:p-4">
                       <div className="flex items-center justify-between mb-3 text-xs">
@@ -857,7 +994,7 @@ export function CustomerLanding({
                           <span className="text-white font-medium text-xs sm:text-sm">
                             {currentStep === 1 && 'Vehicle & Model'}
                             {currentStep === 2 && 'Service Scope & Symptoms'}
-                            {currentStep === 3 && 'Doorstep Address & Contact'}
+                            {currentStep === 3 && 'Service Address & Contact'}
                             {currentStep === 4 && 'Schedule & Pricing Review'}
                           </span>
                         </div>
@@ -882,13 +1019,13 @@ export function CustomerLanding({
                               key={s.step}
                               type="button"
                               onClick={() => {
-                                if (s.step === 1) setCurrentStep(1);
+                                if (s.step === 1) goToStep(1);
                                 else if (s.step === 2) {
-                                  if (validateStep1()) setCurrentStep(2);
+                                  if (validateStep1()) goToStep(2);
                                 } else if (s.step === 3) {
-                                  if (validateStep1()) setCurrentStep(3);
+                                  if (validateStep1()) goToStep(3);
                                 } else if (s.step === 4) {
-                                  if (validateStep1() && validateStep3()) setCurrentStep(4);
+                                  if (validateStep1() && validateStep3()) goToStep(4);
                                 }
                               }}
                               className={`py-2 px-2 text-left border rounded-xs transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 min-h-[38px] ${
@@ -940,6 +1077,12 @@ export function CustomerLanding({
                       {/* ================= STEP 1: VEHICLE SPECIFICATION ================= */}
                       {currentStep === 1 && (
                         <div className="space-y-5 animate-in fade-in duration-200">
+                          {/* Photo Capture of Vehicle Registration Card (RC) */}
+                          <RegistrationCardScanner
+                            onExtracted={handleRCExtracted}
+                            label="Upload your vehicle RC to autofill details"
+                          />
+
                           {/* 2-Wheeler vs 4-Wheeler Toggle */}
                           <div className="space-y-2">
                             <span className="block text-xs font-mono-tech text-[#AAAAAA] uppercase">
@@ -1012,57 +1155,17 @@ export function CustomerLanding({
                             </div>
                           </div>
 
-                          {/* Popular Vehicle Shortcuts */}
-                          <div className="space-y-2 pt-1">
-                            <div className="flex items-center justify-between">
-                              <span className="block text-[11px] font-mono-tech text-[#888888] uppercase">
-                                Quick-Select {selectedVehicleCategory === '2-Wheeler' ? 'Popular 2-Wheelers' : 'Popular 4-Wheelers'}:
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setManualVehicleMode((prev) => !prev)}
-                                className="text-xs font-mono-tech text-[#A3E635] hover:underline cursor-pointer"
-                              >
-                                {manualVehicleMode ? '← Use Dropdowns' : 'Enter Text Manually'}
-                              </button>
-                            </div>
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              {(selectedVehicleCategory === '2-Wheeler'
-                                ? [
-                                    { brand: 'Royal Enfield', model: 'Classic 350', year: 2022, reg: 'KA 05 RE 3500' },
-                                    { brand: 'Honda Two-Wheelers', model: 'Activa 6G / 125', year: 2023, reg: 'KA 02 HA 1928' },
-                                    { brand: 'Yamaha', model: 'MT-15 V2', year: 2023, reg: 'KA 05 YM 4412' },
-                                    { brand: 'TVS', model: 'Jupiter 110 / 125', year: 2023, reg: 'KA 03 TJ 8820' },
-                                    { brand: 'KTM', model: 'Duke 200 / 250 / 390', year: 2023, reg: 'KA 05 KD 3991' },
-                                    { brand: 'Hero MotoCorp', model: 'Splendor Plus', year: 2023, reg: 'KA 02 HS 5510' },
-                                    { brand: 'Bajaj', model: 'Pulsar 150 / NS200', year: 2022, reg: 'KA 01 BP 6640' },
-                                  ]
-                                : [
-                                    { brand: 'Hyundai', model: 'Creta', year: 2021, reg: 'KA 01 MJ 2846' },
-                                    { brand: 'Tata', model: 'Nexon / Nexon EV', year: 2022, reg: 'KA 03 MR 4920' },
-                                    { brand: 'Maruti Suzuki', model: 'Swift / Baleno', year: 2023, reg: 'KA 05 MN 1832' },
-                                    { brand: 'Mahindra', model: 'Thar / Scorpio-N', year: 2022, reg: 'KA 04 MC 9090' },
-                                    { brand: 'Toyota', model: 'Fortuner', year: 2023, reg: 'KA 05 TF 1008' },
-                                    { brand: 'Audi', model: 'Q5 / Q7', year: 2023, reg: 'KA 01 MV 8821' },
-                                  ]
-                              ).map((veh) => {
-                                const isSelected = selectedBrand === veh.brand && selectedModel === veh.model;
-                                return (
-                                  <button
-                                    key={`${veh.brand}-${veh.model}`}
-                                    type="button"
-                                    onClick={() => quickSelectCar(veh.brand, veh.model, veh.year, veh.reg)}
-                                    className={`px-3 py-1.5 text-xs border cursor-pointer whitespace-nowrap transition-colors min-h-[36px] ${
-                                      isSelected
-                                        ? 'bg-[#FF7A00]/20 border-[#FF7A00] text-white font-semibold'
-                                        : 'bg-[#161616] border-[#2A2A2A] text-[#AAAAAA] hover:text-white'
-                                    }`}
-                                  >
-                                    {veh.brand} {veh.model}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="block text-[11px] font-mono-tech text-[#888888] uppercase">
+                              Vehicle Details ({selectedVehicleCategory}):
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setManualVehicleMode((prev) => !prev)}
+                              className="text-xs font-mono-tech text-[#A3E635] hover:underline cursor-pointer"
+                            >
+                              {manualVehicleMode ? '← Use Dropdowns' : 'Enter Text Manually'}
+                            </button>
                           </div>
 
                           {/* Catalog Dropdowns */}
@@ -1123,7 +1226,7 @@ export function CustomerLanding({
                                   <input
                                     value={regPlate}
                                     onChange={(e) => handleRegPlateChange(e.target.value)}
-                                    placeholder={selectedVehicleCategory === '2-Wheeler' ? 'KA 05 RE 3500' : 'KA 01 MJ 2846'}
+                                    placeholder={selectedVehicleCategory === '2-Wheeler' ? 'e.g. KA 05 AB 1234' : 'e.g. KA 01 AB 1234'}
                                     className="w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-2.5 py-2 text-xs outline-none uppercase font-mono-tech min-h-[42px]"
                                   />
                                 </div>
@@ -1187,7 +1290,7 @@ export function CustomerLanding({
                               type="button"
                               onClick={() => {
                                 if (validateStep1()) {
-                                  setCurrentStep(2);
+                                  goToStep(2);
                                 }
                               }}
                               className="px-6 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer min-h-[44px] transition-colors"
@@ -1228,7 +1331,7 @@ export function CustomerLanding({
                                     {
                                       type: 'Wash & wipe' as const,
                                       testId: 'service-type-wash-&-wipe-button',
-                                      title: 'Doorstep Bike Foam Wash & Wax',
+                                      title: 'Bike Foam Wash & Wax',
                                       price: '₹499',
                                       duration: '30–45 mins',
                                       desc: 'Snow foam wash, engine block degrease, wheel decontamination, ultrasonic lube & wax.',
@@ -1265,7 +1368,7 @@ export function CustomerLanding({
                                       title: 'Wash & Detailing',
                                       price: '₹1,499',
                                       duration: '45–60 mins',
-                                      desc: 'Doorstep high-pressure eco-wash, interior deep vacuum, glass polish, dashboard conditioning.',
+                                      desc: 'High-pressure eco-wash, interior deep vacuum, glass polish, dashboard conditioning.',
                                     },
                                     {
                                       type: 'Repair & service' as const,
@@ -1431,17 +1534,17 @@ export function CustomerLanding({
                           <div className="pt-3 border-t border-[#222222] flex items-center justify-between">
                             <button
                               type="button"
-                              onClick={() => setCurrentStep(1)}
+                              onClick={() => goToStep(1)}
                               className="px-4 py-2.5 border border-[#333333] hover:border-white text-white text-xs font-semibold uppercase tracking-wider cursor-pointer min-h-[44px] transition-colors"
                             >
                               ← Back to Vehicle
                             </button>
                             <button
                               type="button"
-                              onClick={() => setCurrentStep(3)}
+                              onClick={() => goToStep(3)}
                               className="px-6 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer min-h-[44px] transition-colors"
                             >
-                              <span>Next: Doorstep Address</span>
+                              <span>Next: Service Address</span>
                               <ArrowRight size={15} />
                             </button>
                           </div>
@@ -1536,11 +1639,19 @@ export function CustomerLanding({
                             </div>
                           )}
 
+                          {/* Step 3 Error Notice */}
+                          {formError && (
+                            <div className="p-2.5 bg-[#24160A] border border-[#FF7A00]/80 text-xs text-[#FFB366] flex items-center gap-2">
+                              <AlertCircle size={14} className="text-[#FF7A00] shrink-0" />
+                              <span>{formError}</span>
+                            </div>
+                          )}
+
                           {/* Step 3 Navigation Buttons */}
                           <div className="pt-3 border-t border-[#222222] flex items-center justify-between">
                             <button
                               type="button"
-                              onClick={() => setCurrentStep(2)}
+                              onClick={() => goToStep(2)}
                               className="px-4 py-2.5 border border-[#333333] hover:border-white text-white text-xs font-semibold uppercase tracking-wider cursor-pointer min-h-[44px] transition-colors"
                             >
                               ← Back to Service
@@ -1549,7 +1660,7 @@ export function CustomerLanding({
                               type="button"
                               onClick={() => {
                                 if (validateStep3()) {
-                                  setCurrentStep(4);
+                                  goToStep(4);
                                 }
                               }}
                               className="px-6 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer min-h-[44px] transition-colors"
@@ -1567,7 +1678,7 @@ export function CustomerLanding({
                           {/* Arrival Slot Pickers */}
                           <div className="space-y-3">
                             <span className="block text-xs font-mono-tech text-[#AAAAAA] uppercase">
-                              4. Select Preferred Doorstep Arrival Window:
+                              4. Select Preferred Arrival Window:
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               <CalendarPicker
@@ -1589,7 +1700,7 @@ export function CustomerLanding({
                           {/* Transparent Order Summary Box */}
                           <div className="p-3.5 bg-[#0E0E0E] border border-[#262626] space-y-2 text-xs">
                             <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold block">
-                              BOOKING SUMMARY · DOORSTEP MOBILE BAY
+                              BOOKING SUMMARY · MOBILE SERVICE BAY
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
                               <div className="bg-[#141414] p-2.5 border border-[#222222]">
@@ -1597,7 +1708,7 @@ export function CustomerLanding({
                                 <div className="text-white font-medium truncate mt-0.5">{form.vehicle || 'Not specified'}</div>
                                 <button
                                   type="button"
-                                  onClick={() => setCurrentStep(1)}
+                                  onClick={() => goToStep(1)}
                                   className="text-[10px] text-[#FF7A00] hover:underline cursor-pointer mt-1 font-mono-tech"
                                 >
                                   Edit Vehicle →
@@ -1608,7 +1719,7 @@ export function CustomerLanding({
                                 <div className="text-white font-medium truncate mt-0.5">{form.service_type}</div>
                                 <button
                                   type="button"
-                                  onClick={() => setCurrentStep(2)}
+                                  onClick={() => goToStep(2)}
                                   className="text-[10px] text-[#FF7A00] hover:underline cursor-pointer mt-1 font-mono-tech"
                                 >
                                   Edit Service →
@@ -1619,7 +1730,7 @@ export function CustomerLanding({
                                 <div className="text-white font-medium truncate mt-0.5">{form.address || 'Address pending'}</div>
                                 <button
                                   type="button"
-                                  onClick={() => setCurrentStep(3)}
+                                  onClick={() => goToStep(3)}
                                   className="text-[10px] text-[#FF7A00] hover:underline cursor-pointer mt-1 font-mono-tech"
                                 >
                                   Edit Address →
@@ -1683,11 +1794,26 @@ export function CustomerLanding({
                             </div>
                           </div>
 
+                          {/* Step 4 Submission Feedback / Error Notice */}
+                          {(formError || submissionError) && (
+                            <div className="p-3 bg-[#24160A] border border-[#FF7A00] text-xs text-[#FFB366] flex items-start gap-2.5">
+                              <AlertCircle size={16} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <span className="font-semibold block">{formError || submissionError}</span>
+                                {submissionError && (
+                                  <span className="text-[11px] text-[#DDAA77] block">
+                                    Need assistance? Call mobile dispatch directly at 1800-419-MECHA.
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
                           {/* Submission Controls */}
                           <div className="pt-3 border-t border-[#222222] flex flex-wrap items-center justify-between gap-3">
                             <button
                               type="button"
-                              onClick={() => setCurrentStep(3)}
+                              onClick={() => goToStep(3)}
                               className="px-4 py-2.5 border border-[#333333] hover:border-white text-white text-xs font-semibold uppercase tracking-wider cursor-pointer min-h-[44px] transition-colors"
                             >
                               ← Back to Details
@@ -1729,69 +1855,110 @@ export function CustomerLanding({
                   {activeBooking && <StatusIndicator status={activeBooking.status} />}
                 </div>
 
-                {/* Systematic Bookings Switcher */}
-                {bookings.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#777777] uppercase">
-                      <span className="flex items-center gap-1.5 text-[#CCCCCC]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#A3E635]" />
-                        <span>Systematic Service Queue ({bookings.length})</span>
-                      </span>
-                      <span className="text-[#888888]">Press order to view complete details</span>
+                {!activeBooking ? (
+                  <div className="mt-6 border border-[#222222] bg-[#111111] p-6 sm:p-8 text-center space-y-4 shadow-xl relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-[#FF7A00]/10 to-transparent pointer-events-none" />
+                    <div className="w-14 h-14 rounded-full bg-[#181818] border border-[#2E2E2E] flex items-center justify-center mx-auto text-[#FF7A00]">
+                      <ShieldCheck size={26} />
                     </div>
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                      {[...bookings]
-                        .sort((a, b) => {
-                          if (a.status !== 'Completed' && b.status === 'Completed') return -1;
-                          if (a.status === 'Completed' && b.status !== 'Completed') return 1;
-                          return b.id.localeCompare(a.id);
-                        })
-                        .map((b, idx) => {
-                          const isSelected = b.id === activeBooking?.id;
-                          const isCompleted = b.status === 'Completed';
-                          const isBike = b.vehicle_type === '2-Wheeler' || isTwoWheeler(b.vehicle);
-                          return (
-                            <button
-                              key={b.id}
-                              type="button"
-                              onClick={() => onSelectBookingId(b.id)}
-                              className={`px-3 py-2 font-mono-tech text-xs border transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex items-center gap-2 rounded-xs ${
-                                isSelected
-                                  ? 'border-[#FF7A00] bg-[#24160A] text-white font-bold shadow-sm'
-                                  : isCompleted
-                                  ? 'border-[#262626] bg-[#121212] text-[#888888] hover:text-white hover:border-[#3A3A3A]'
-                                  : 'border-[#333333] bg-[#161616] text-[#CCCCCC] hover:border-[#FF7A00]'
-                              }`}
-                            >
-                              <span className="text-[10px] text-[#FF7A00] font-bold">#{String(idx + 1).padStart(2, '0')}</span>
-                              <span>{isBike ? '🏍️' : '🚗'}</span>
-                              <span className="font-semibold">{b.id}</span>
-                              {isCompleted ? (
-                                <span className="text-[9px] text-[#A3E635] uppercase font-bold">(Delivered)</span>
-                              ) : (
-                                <span className="text-[9px] text-[#FF9E00] uppercase font-bold">({b.status})</span>
-                              )}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
-
-                {activeBooking && (
-                  <div className="mt-5 space-y-4">
                     <div>
-                      <h3 className="font-display text-xl sm:text-2xl font-semibold text-white tracking-wide leading-tight">
-                        {activeBooking.vehicle}
+                      <h3 className="font-display text-lg sm:text-xl font-bold text-white uppercase tracking-wide">
+                        Track Your Vehicle Service
                       </h3>
-                      <p className="text-xs text-[#888888] mt-1 font-mono-tech flex flex-wrap items-center gap-2">
-                        <span className="text-[#FF7A00]">{activeBooking.service_type}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{activeBooking.id}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{activeBooking.assigned_agent}</span>
+                      <p className="text-xs text-[#888888] mt-2 leading-relaxed max-w-sm mx-auto">
+                        Diagnostic inspection telemetry, live 6-stage milestone tracking, and estimate authorization are strictly restricted to the registered vehicle owner.
                       </p>
                     </div>
+                    <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                      {onOpenCustomerAuth && (
+                        <button
+                          type="button"
+                          onClick={onOpenCustomerAuth}
+                          className="w-full sm:w-auto px-5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-md"
+                        >
+                          Customer Sign In
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentStep(1);
+                          document.getElementById('book-visit')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="w-full sm:w-auto px-5 py-2.5 bg-[#1C1C1C] hover:bg-[#282828] border border-[#333333] text-white text-xs font-semibold cursor-pointer transition-colors"
+                      >
+                        Book Service On Left
+                      </button>
+                    </div>
+                    <div className="pt-4 border-t border-[#1C1C1C] text-[10px] font-mono-tech text-[#666666] flex items-center justify-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#A3E635]" />
+                      <span>Zero cross-customer data exposure · Verified owner access only</span>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* Customer's Multiple Active Bookings Switcher (Only if customer has > 1 booking) */}
+                    {bookings.length > 1 && (
+                      <div className="mt-4 space-y-2">
+                        <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#777777] uppercase">
+                          <span className="flex items-center gap-1.5 text-[#CCCCCC]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#A3E635]" />
+                            <span>Your Registered Bookings ({bookings.length})</span>
+                          </span>
+                          <span className="text-[#888888]">Switch Vehicle</span>
+                        </div>
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                          {[...bookings]
+                            .sort((a, b) => {
+                              if (a.status !== 'Completed' && b.status === 'Completed') return -1;
+                              if (a.status === 'Completed' && b.status !== 'Completed') return 1;
+                              return b.id.localeCompare(a.id);
+                            })
+                            .map((b, idx) => {
+                              const isSelected = b.id === activeBooking?.id;
+                              const isCompleted = b.status === 'Completed';
+                              const isBike = b.vehicle_type === '2-Wheeler' || isTwoWheeler(b.vehicle);
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() => onSelectBookingId(b.id)}
+                                  className={`px-3 py-2 font-mono-tech text-xs border transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex items-center gap-2 rounded-xs ${
+                                    isSelected
+                                      ? 'border-[#FF7A00] bg-[#24160A] text-white font-bold shadow-sm'
+                                      : isCompleted
+                                      ? 'border-[#262626] bg-[#121212] text-[#888888] hover:text-white hover:border-[#3A3A3A]'
+                                      : 'border-[#333333] bg-[#161616] text-[#CCCCCC] hover:border-[#FF7A00]'
+                                  }`}
+                                >
+                                  <span className="text-[10px] text-[#FF7A00] font-bold">#{String(idx + 1).padStart(2, '0')}</span>
+                                  <span>{isBike ? '🏍️' : '🚗'}</span>
+                                  <span className="font-semibold">{b.id}</span>
+                                  {isCompleted ? (
+                                    <span className="text-[9px] text-[#A3E635] uppercase font-bold">(Delivered)</span>
+                                  ) : (
+                                    <span className="text-[9px] text-[#FF9E00] uppercase font-bold">({b.status})</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-5 space-y-4">
+                      <div>
+                        <h3 className="font-display text-xl sm:text-2xl font-semibold text-white tracking-wide leading-tight">
+                          {activeBooking.vehicle}
+                        </h3>
+                        <p className="text-xs text-[#888888] mt-1 font-mono-tech flex flex-wrap items-center gap-2">
+                          <span className="text-[#FF7A00]">{activeBooking.service_type}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{activeBooking.id}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{activeBooking.assigned_agent}</span>
+                        </p>
+                      </div>
 
                     {/* 6-Stage Vertical Timeline */}
                     <Timeline booking={activeBooking} />
@@ -1891,6 +2058,7 @@ export function CustomerLanding({
                       </button>
                     </div>
                   </div>
+                  </>
                 )}
               </div>
             </div>
@@ -1899,9 +2067,7 @@ export function CustomerLanding({
           {/* ============================================================== */}
           {/* WEBSITE SHOWCASE COMPONENTS                                    */}
           {/* ============================================================== */}
-          <HowItWorks />
           <ComparisonMatrix />
-          <CoverageHubs />
           <EmergencySOS onTriggerSOS={handleTriggerSOS} />
           <Testimonials />
           <FaqSection />

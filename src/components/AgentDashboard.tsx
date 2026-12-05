@@ -26,6 +26,11 @@ import {
   Trash2,
   Wrench,
   X,
+  Package,
+  Truck,
+  Users,
+  UserCheck,
+  ClipboardList,
 } from 'lucide-react';
 import {
   Booking,
@@ -34,11 +39,24 @@ import {
   formatINR,
   STATUS_STEPS,
   AgentProfile,
+  PartDeliveryOrder,
 } from '../data/seedData';
+import {
+  FieldAgentRecord,
+  AgentAttendanceRecord,
+  AgentPayoutRecord,
+} from '../data/fieldAgents';
 import { StatusIndicator, Timeline } from './Timeline';
 import { AgentDeliveryDateTimePicker } from './DateTimePicker';
 import { VehicleCatalogEstimator } from './VehicleCatalogEstimator';
 import { CatalogManagerModal } from './CatalogManagerModal';
+import { AgentDeliveryTracker } from './AgentDeliveryTracker';
+import { AdminWorkforceManager } from './AdminWorkforceManager';
+import {
+  RegistrationCardScanner,
+  ExtractedRCDetails,
+  matchExtractedToCatalog,
+} from './RegistrationCardScanner';
 import { getStoredVehicleModels, isTwoWheeler } from '../data/vehicleCatalog';
 import { CalendarPicker, ClockSlotPicker, formatReadableDate } from './DateTimePicker';
 
@@ -50,6 +68,8 @@ interface AgentDashboardProps {
   onSwitchToCustomerBook?: () => void;
   currentAgent?: AgentProfile;
   onLogoutAgent?: () => void;
+  partOrders?: PartDeliveryOrder[];
+  onUpdatePartOrder?: (id: string, updates: Partial<PartDeliveryOrder>) => void;
   onCreateBooking?: (newBooking: {
     customer_name: string;
     phone: string;
@@ -62,6 +82,12 @@ interface AgentDashboardProps {
     photoUrl?: string;
     cost_items?: CostItem[];
   }) => Booking | Promise<Booking>;
+  fieldAgents?: FieldAgentRecord[];
+  attendanceRecords?: AgentAttendanceRecord[];
+  payoutRecords?: AgentPayoutRecord[];
+  onRefreshWorkforce?: () => Promise<void>;
+  onAllocateBooking?: (bookingId: string, agent: FieldAgentRecord, zone: string) => void;
+  onAllocatePartOrder?: (orderId: string, agent: FieldAgentRecord, zone: string) => void;
 }
 
 export function AgentDashboard({
@@ -72,8 +98,20 @@ export function AgentDashboard({
   onSwitchToCustomerBook,
   currentAgent,
   onLogoutAgent,
+  partOrders = [],
+  onUpdatePartOrder,
   onCreateBooking,
+  fieldAgents = [],
+  attendanceRecords = [],
+  payoutRecords = [],
+  onRefreshWorkforce,
+  onAllocateBooking,
+  onAllocatePartOrder,
 }: AgentDashboardProps) {
+  const [activeSection, setActiveSection] = useState<
+    'service-jobs' | 'part-deliveries' | 'job-allocation' | 'agents' | 'work-ops'
+  >('service-jobs');
+  const onlineAgentsCount = fieldAgents.filter((a) => a.active && a.isLoggedIn).length;
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [detailClosed, setDetailClosed] = useState<boolean>(false);
@@ -153,6 +191,29 @@ export function AgentDashboard({
     setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
   };
 
+  const handleAgentRCExtracted = (details: ExtractedRCDetails) => {
+    const match = matchExtractedToCatalog(details, agentVehicleCatalog);
+    if (match.matchedModel) {
+      setAgentNewBrand(match.matchedModel.brand);
+      setAgentNewModel(match.matchedModel.model);
+      const yr = match.matchedModel.years.includes(match.year)
+        ? match.year
+        : match.matchedModel.years[match.matchedModel.years.length - 1] || match.year;
+      setAgentNewYear(yr);
+    } else {
+      setAgentNewYear(match.year);
+    }
+    if (match.registrationNumber) {
+      setAgentNewRegPlate(match.registrationNumber);
+    }
+    setNewBookingForm((prev) => ({
+      ...prev,
+      vehicle: match.formattedVehicleString,
+      customer_name: prev.customer_name.trim() ? prev.customer_name : details.ownerName || prev.customer_name,
+      address: prev.address.trim() ? prev.address : details.ownerAddress || prev.address,
+    }));
+  };
+
   const handleCreateAgentBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
@@ -173,7 +234,7 @@ export function AgentDashboard({
         });
         onSelectBookingId(created.id);
         setNewBookingModalOpen(false);
-        setSaveFeedback(`Doorstep booking created & calibrated with ${newBookingCostItems.length} estimated line items!`);
+        setSaveFeedback(`Service booking created & calibrated with ${newBookingCostItems.length} estimated line items!`);
         setTimeout(() => setSaveFeedback(''), 4000);
       } catch (err: unknown) {
         setNewBookingError(err instanceof Error ? err.message : 'Failed to create booking.');
@@ -365,13 +426,13 @@ export function AgentDashboard({
       {/* HERO STRIP */}
       <div className="px-6 sm:px-10 py-10 border-b border-[#262626] flex flex-col sm:flex-row sm:items-end justify-between gap-6 bg-[linear-gradient(105deg,rgba(255,122,0,0.09),rgba(163,230,53,0.04)_42%,transparent_65%)]">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono-tech text-[10px] tracking-[0.14em] text-[#A3E635] uppercase block">
-              MECHAPRO FIELD DISPATCH · LIVE OPERATIONS QUEUE
+              MECHAPRO ADMIN PORTAL · CENTRAL OPERATIONS &amp; WORKFORCE COMMAND
             </span>
             {currentAgent && (
               <span className="px-2 py-0.5 bg-[#121B0A] text-[#A3E635] border border-[#273B17] font-mono-tech text-[10px]">
-                BADGE #{currentAgent.staffId} · {currentAgent.bay_unit}
+                ADMIN #{currentAgent.staffId} · {currentAgent.bay_unit}
               </span>
             )}
           </div>
@@ -379,14 +440,14 @@ export function AgentDashboard({
             className="font-display font-semibold uppercase text-white mt-3 leading-[0.92]"
             style={{ fontSize: 'clamp(2.5rem, 4.5vw, 3.75rem)' }}
           >
-            Keep every vehicle <br />
+            Admin Operations <br />
             <em className="not-italic bg-gradient-to-r from-[#FF7A00] to-[#A3E635] bg-clip-text text-transparent">
-              moving forward.
+              &amp; Dispatch Portal.
             </em>
           </h1>
-          <p className="text-[#888888] text-xs sm:text-sm mt-4">
-            {openCount} active doorstep service requests require inspection telemetry or dispatch
-            updates today.
+          <p className="text-[#888888] text-xs sm:text-sm mt-4 tabular-nums">
+            {openCount} active vehicle service jobs, {partOrders.length} parts deliveries, and{' '}
+            <strong className="text-[#A3E635]">{onlineAgentsCount}/{fieldAgents.length}</strong> field agents currently logged in.
           </p>
         </div>
 
@@ -395,8 +456,8 @@ export function AgentDashboard({
             <button
               type="button"
               onClick={onLogoutAgent}
-              className="px-3.5 py-3 bg-[#181818] hover:bg-[#222222] border border-[#333333] hover:border-[#FF7A00] text-xs text-[#AAAAAA] hover:text-white font-mono-tech cursor-pointer transition-colors"
-              title="Sign out of Field Agent Console"
+              className="px-3.5 py-3 bg-[#181818] hover:bg-[#222222] border border-[#333333] hover:border-[#FF7A00] text-xs text-[#AAAAAA] hover:text-white font-mono-tech cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              title="Sign out of Admin Portal"
             >
               Sign Out ({currentAgent.name.split(' ')[0]})
             </button>
@@ -409,7 +470,7 @@ export function AgentDashboard({
             className="px-4 py-3 bg-[#151515] hover:bg-[#202020] border border-[#2F2F2F] hover:border-[#A3E635] text-[#A3E635] text-xs font-mono-tech uppercase font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal size={14} />
-            <span>Manage Catalog & Pricing</span>
+            <span>Manage Catalog &amp; Pricing</span>
           </button>
 
           <button
@@ -424,13 +485,122 @@ export function AgentDashboard({
             className="px-5 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
           >
             <Plus size={16} />
-            <span>+ New Doorstep Booking</span>
+            <span>+ New Service Booking</span>
           </button>
         </div>
       </div>
 
-      {/* 4-COLUMN METRICS BAR */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#262626] divide-y sm:divide-y-0 sm:divide-x divide-[#262626] bg-[#0E0E0E]">
+      {/* ADMIN PORTAL SECTION SWITCHER */}
+      <div className="border-b border-[#262626] bg-[#0E0E0E] px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center border border-[#2B2B2B] bg-[#141414] p-1 rounded-sm gap-1">
+          <button
+            type="button"
+            data-testid="agent-tab-service-jobs"
+            onClick={() => setActiveSection('service-jobs')}
+            className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeSection === 'service-jobs'
+                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
+                : 'text-[#888888] hover:text-white'
+            }`}
+          >
+            <Wrench size={13} />
+            <span className="tabular-nums">Vehicle Service Jobs ({bookings.length})</span>
+          </button>
+          <button
+            type="button"
+            data-testid="agent-tab-part-deliveries"
+            onClick={() => setActiveSection('part-deliveries')}
+            className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeSection === 'part-deliveries'
+                ? 'bg-[#FF7A00] text-black shadow-xs font-bold'
+                : 'text-[#888888] hover:text-white'
+            }`}
+          >
+            <Package size={13} />
+            <span className="tabular-nums">Parts Delivery Dispatch ({partOrders.length})</span>
+          </button>
+          <button
+            type="button"
+            data-testid="admin-tab-job-allocation"
+            onClick={() => setActiveSection('job-allocation')}
+            className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeSection === 'job-allocation'
+                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
+                : 'text-[#888888] hover:text-white'
+            }`}
+          >
+            <UserCheck size={13} />
+            <span className="tabular-nums">Job Allocation ({onlineAgentsCount} online)</span>
+          </button>
+          <button
+            type="button"
+            data-testid="admin-tab-agents"
+            onClick={() => setActiveSection('agents')}
+            className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeSection === 'agents'
+                ? 'bg-[#FF7A00] text-black shadow-xs font-bold'
+                : 'text-[#888888] hover:text-white'
+            }`}
+          >
+            <Users size={13} />
+            <span className="tabular-nums">Agents &amp; Credentials ({fieldAgents.length})</span>
+          </button>
+          <button
+            type="button"
+            data-testid="admin-tab-work-ops"
+            onClick={() => setActiveSection('work-ops')}
+            className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeSection === 'work-ops'
+                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
+                : 'text-[#888888] hover:text-white'
+            }`}
+          >
+            <ClipboardList size={13} />
+            <span>Work, Attendance &amp; Payments</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs font-mono-tech text-[#888888]">
+          <span className="text-[#CCCCCC]">
+            Command: <strong className="text-white">{currentAgent?.bay_unit || 'Central HQ'}</strong>
+          </span>
+          <span className="hidden sm:inline text-[#444444]">|</span>
+          <span className="hidden sm:inline">
+            Admin: <strong className="text-[#A3E635]">{currentAgent?.name || 'Operations Admin'}</strong>
+          </span>
+        </div>
+      </div>
+
+      {activeSection === 'part-deliveries' ? (
+        <AgentDeliveryTracker
+          orders={partOrders}
+          onUpdateOrder={onUpdatePartOrder || (() => {})}
+          currentAgent={currentAgent}
+        />
+      ) : activeSection === 'job-allocation' ||
+        activeSection === 'agents' ||
+        activeSection === 'work-ops' ? (
+        <AdminWorkforceManager
+          mode={
+            activeSection === 'job-allocation'
+              ? 'allocation'
+              : activeSection === 'agents'
+              ? 'agents'
+              : 'operations'
+          }
+          agents={fieldAgents}
+          attendance={attendanceRecords}
+          payouts={payoutRecords}
+          bookings={bookings}
+          partOrders={partOrders}
+          onRefreshWorkforce={onRefreshWorkforce || (async () => {})}
+          onAllocateBooking={onAllocateBooking || (() => {})}
+          onAllocatePartOrder={onAllocatePartOrder || (() => {})}
+        />
+      ) : (
+        <>
+          {/* 4-COLUMN METRICS BAR */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#262626] divide-y sm:divide-y-0 sm:divide-x divide-[#262626] bg-[#0E0E0E]">
         <div
           data-testid="metric-open-bookings"
           className="px-6 sm:px-8 py-5 flex items-center gap-4"
@@ -733,7 +903,7 @@ export function AgentDashboard({
                         {/* Section 1: Customer Contact & Doorstep Delivery */}
                         <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
                           <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase font-bold tracking-wider block">
-                            CUSTOMER & DOORSTEP SERVICE DETAILS
+                            CUSTOMER & SERVICE LOCATION DETAILS
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono-tech">
                             <div>
@@ -749,7 +919,7 @@ export function AgentDashboard({
                               </a>
                             </div>
                             <div>
-                              <span className="text-[#777777] block text-[10px]">DOORSTEP LOCATION:</span>
+                              <span className="text-[#777777] block text-[10px]">SERVICE LOCATION:</span>
                               <p className="text-[#CCCCCC] leading-relaxed mt-0.5 flex items-start gap-1.5">
                                 <MapPin size={13} className="text-[#FF7A00] shrink-0 mt-0.5" />
                                 <span>{booking.address}</span>
@@ -1079,7 +1249,7 @@ export function AgentDashboard({
               </div>
               <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#AAAAAA] font-mono-tech">
                 <MapPin size={15} className="text-[#A3E635]" />
-                <span>Doorstep pickup</span>
+                <span>Service location</span>
               </div>
             </div>
 
@@ -1393,6 +1563,8 @@ export function AgentDashboard({
           </section>
         )}
       </div>
+    </>
+  )}
 
       {/* VEHICLE PARTS & SERVICES ESTIMATION CATALOG MODAL (ACTIVE BOOKING) */}
       {catalogModalOpen && activeBooking && (
@@ -1447,10 +1619,10 @@ export function AgentDashboard({
             <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
               <div>
                 <span className="font-mono-tech text-[10px] uppercase text-[#FF7A00] tracking-wider block">
-                  AGENT OPERATIONS · NEW DOORSTEP REQUEST
+                  AGENT OPERATIONS · NEW SERVICE REQUEST
                 </span>
                 <strong className="font-display text-xl text-white uppercase">
-                  Create Doorstep Booking & Vehicle Calibration
+                  Create Service Booking & Vehicle Calibration
                 </strong>
               </div>
               <button
@@ -1498,7 +1670,7 @@ export function AgentDashboard({
               </div>
 
               <label className="block text-xs text-[#AAAAAA]">
-                Service & Doorstep Pickup Address
+                Service & Pickup Address
                 <input
                   required
                   value={newBookingForm.address}
@@ -1520,6 +1692,12 @@ export function AgentDashboard({
                     {agentVehicleCatalog.length} Models Loaded
                   </span>
                 </div>
+
+                <RegistrationCardScanner
+                  compact
+                  onExtracted={handleAgentRCExtracted}
+                  label="Upload your vehicle RC to autofill details"
+                />
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
@@ -1719,7 +1897,7 @@ export function AgentDashboard({
                   className="px-6 py-2.5 bg-[#A3E635] hover:bg-[#8FD129] text-black font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-transform active:scale-98 cursor-pointer shadow-md"
                 >
                   <Check size={14} />
-                  <span>Create & Dispatch Doorstep Booking</span>
+                  <span>Create & Dispatch Service Booking</span>
                 </button>
               </div>
             </form>

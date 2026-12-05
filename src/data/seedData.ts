@@ -78,6 +78,10 @@ export interface Booking {
   warranty?: WarrantyCertificate;
   payment_method?: 'UPI' | 'Card' | 'NetBanking' | 'CashOnDelivery';
   signoff_signature?: string;
+  mechanic_accepted?: boolean;
+  cancelled_by?: string;
+  cancellation_reason?: string;
+  allocated_zone?: string;
 }
 
 export interface NotificationItem {
@@ -222,6 +226,24 @@ export const DEMO_CUSTOMERS: CustomerProfile[] = [
 
 export const DEMO_AGENTS: AgentProfile[] = [
   {
+    id: 'agent-jack',
+    staffId: 'MP-0914',
+    securityPin: '1234',
+    name: 'Jack',
+    role: 'Field Diagnostics & Mechanical Specialist',
+    bay_unit: 'Van Unit 05 · Mobile Bay',
+    assigned_hub: 'Central Dispatch Hub',
+    phone: '+91 98800 55123',
+    email: 'jack@mechapro.internal',
+    avatarUrl: AGENT_AVATAR_PATH,
+    certifications: [
+      'ASE Master Automobile Technician (A1–A8)',
+      'OBD-II Diagnostic Telemetry & Fault Scan Specialist',
+      'Bosch Brake & Rotor Calibrator',
+    ],
+    status: 'On Duty',
+  },
+  {
     id: 'agent-arjun-kapoor',
     staffId: 'MP-0842',
     securityPin: '4421',
@@ -274,6 +296,45 @@ export const DEMO_AGENTS: AgentProfile[] = [
     status: 'On Duty',
   },
 ];
+
+export function getStoredAgents(): AgentProfile[] {
+  try {
+    const raw = localStorage.getItem('mechapro_staff_agents');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Ensure Jack is present in the stored list
+        const hasJack = parsed.some(
+          (a: AgentProfile) =>
+            a.staffId?.toUpperCase() === 'MP-0914' ||
+            a.name?.toLowerCase() === 'jack' ||
+            a.email?.toLowerCase().includes('jack')
+        );
+        if (!hasJack) {
+          const jackAgent = DEMO_AGENTS.find((a) => a.staffId === 'MP-0914');
+          if (jackAgent) {
+            parsed.unshift(jackAgent);
+            try {
+              localStorage.setItem('mechapro_staff_agents', JSON.stringify(parsed));
+            } catch (_) {}
+          }
+        }
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to parse stored agents:', e);
+  }
+  return DEMO_AGENTS;
+}
+
+export function saveStoredAgents(agents: AgentProfile[]): void {
+  try {
+    localStorage.setItem('mechapro_staff_agents', JSON.stringify(agents));
+  } catch (e) {
+    console.warn('Failed to save stored agents:', e);
+  }
+}
 
 export const LOGGED_IN_CUSTOMER: CustomerProfile = DEMO_CUSTOMERS[0];
 export const DEFAULT_AGENT: AgentProfile = DEMO_AGENTS[0];
@@ -338,7 +399,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     service_type: 'Regular service',
     preferred_date: '05 Jul 2024',
     preferred_time: '09:00 AM – 11:00 AM',
-    problem_description: '10,000 km doorstep bike service. Engine oil change, chain slack adjustment & deep degrease, front disc pad check.',
+    problem_description: '10,000 km periodic bike service. Engine oil change, chain slack adjustment & deep degrease, front disc pad check.',
     status: 'Completed',
     inspection_date: '05 Jul 2024',
     inspection_time: '09:15 AM',
@@ -347,7 +408,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     assigned_agent: 'Arjun Kapoor',
     bay_unit: 'Van Unit 04 · HSR South',
     cost_items: [
-      { id: 'bk-1', label: 'Doorstep 30-Point Periodic Motorcycle Service', amount: 1299, kind: 'Service' },
+      { id: 'bk-1', label: '30-Point Periodic Motorcycle Service', amount: 1299, kind: 'Service' },
       { id: 'bk-2', label: 'Motul 7100 15W-50 4T Full Synthetic (2.2L)', amount: 1550, kind: 'Parts' },
       { id: 'bk-3', label: 'OEM Royal Enfield Oil Filter Element', amount: 180, kind: 'Parts' },
       { id: 'bk-4', label: 'Rolon Brass Drive Chain Ultrasonic Lube & Tension', amount: 450, kind: 'Service' },
@@ -437,7 +498,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     assigned_agent: 'Rajesh Verma',
     bay_unit: 'Van Unit 02 · South Mobile Bay',
     cost_items: [
-      { id: 'ch-5', label: 'Doorstep premium foam wash & ceramic spray', amount: 1499, kind: 'Service' },
+      { id: 'ch-5', label: 'Premium foam wash & ceramic spray', amount: 1499, kind: 'Service' },
       { id: 'ch-6', label: 'Bosch ClearAdvantage 26" & 16" wiper set', amount: 1250, kind: 'Parts' },
     ],
     customer_approved: true,
@@ -474,7 +535,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     cost_items: [
       { id: 'ch-7', label: 'Pressurized DOT 4 brake hydraulic system flush', amount: 2400, kind: 'Service' },
       { id: 'ch-8', label: 'Castrol React Performance DOT 4 fluid (1.5L)', amount: 1600, kind: 'Parts' },
-      { id: 'ch-9', label: 'Doorstep suspension alignment & safety audit', amount: 1800, kind: 'Service' },
+      { id: 'ch-9', label: 'Suspension alignment & safety audit', amount: 1800, kind: 'Service' },
       { id: 'ch-10', label: 'Cabin charcoal purification filter', amount: 950, kind: 'Parts' },
     ],
     customer_approved: true,
@@ -545,11 +606,11 @@ export const INITIAL_BOOKINGS: Booking[] = [
     inspection_time: '09:30 AM',
     estimated_completion: 'Tomorrow, 3:00 PM',
     issue_note:
-      'Scheduled for doorstep mobile van inspection. Pre-loaded VW 508.00 spec oil and cabin condenser pressure gauge.',
+      'Scheduled for mobile workshop inspection. Pre-loaded VW 508.00 spec oil and cabin condenser pressure gauge.',
     assigned_agent: 'Arjun Kapoor',
     bay_unit: 'Van Unit 02 · East',
     cost_items: [
-      { id: 'c-7', label: '15,000 km periodic doorstep service', amount: 3900, kind: 'Service' },
+      { id: 'c-7', label: '15,000 km periodic service', amount: 3900, kind: 'Service' },
       { id: 'c-8', label: 'VW OEM 0W-20 synthetic oil (4.5L)', amount: 4150, kind: 'Parts' },
     ],
     customer_approved: true,
@@ -622,3 +683,205 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     read: true,
   },
 ];
+
+// =========================================================================
+// SPARE PARTS STORE & DISPATCH DELIVERY TRACKING DATA MODELS
+// =========================================================================
+
+export type PartDeliveryStatus =
+  | 'Order Placed'
+  | 'QC & Packing'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface PartOrderItem {
+  partId: string;
+  name: string;
+  category: string;
+  partNumber: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  warrantyMonths: number;
+}
+
+export interface PartDeliveryOrder {
+  id: string;
+  customer_id?: string;
+  customer_name: string;
+  phone: string;
+  delivery_address: string;
+  vehicle_target?: string;
+  items: PartOrderItem[];
+  subtotal: number;
+  deliveryFee: number;
+  totalAmount: number;
+  paymentMethod: 'UPI / Online' | 'Cash on Delivery';
+  paymentStatus: 'Paid' | 'Pending';
+  status: PartDeliveryStatus;
+  orderDate: string;
+  estimatedDelivery: string;
+  assigned_agent: string;
+  assigned_agent_id?: string;
+  bay_unit: string;
+  trackingNumber: string;
+  currentStepIndex: number;
+  deliveryNotes?: string;
+  otpCode?: string;
+  delivery_zone?: string;
+}
+
+export const INITIAL_PART_ORDERS: PartDeliveryOrder[] = [
+  {
+    id: 'MP-PRT-2409-8812',
+    customer_id: 'cust-arjun-mehta',
+    customer_name: 'Arjun Mehta',
+    phone: '+91 98765 43210',
+    delivery_address: '24 Palm Grove, HSR Layout Sector 2, Bengaluru',
+    vehicle_target: '2021 Hyundai Creta · KA 01 MJ 2846',
+    items: [
+      {
+        partId: 'part-air-filter',
+        name: 'Engine Air Intake Filter Element',
+        category: 'Filters',
+        partNumber: 'FLT-INT-AIR-720',
+        quantity: 1,
+        unitPrice: 720,
+        totalPrice: 720,
+        warrantyMonths: 12,
+      },
+      {
+        partId: 'part-brake-pads-front',
+        name: 'OEM Ceramic Front Brake Pad Set',
+        category: 'Braking',
+        partNumber: 'BRK-PAD-FRT-6800',
+        quantity: 1,
+        unitPrice: 6800,
+        totalPrice: 6800,
+        warrantyMonths: 12,
+      },
+    ],
+    subtotal: 7520,
+    deliveryFee: 0,
+    totalAmount: 7520,
+    paymentMethod: 'UPI / Online',
+    paymentStatus: 'Paid',
+    status: 'Out for Delivery',
+    orderDate: 'Today, 09:15 AM',
+    estimatedDelivery: 'Today within 45 mins (by 06:30 PM)',
+    assigned_agent: 'Jack',
+    assigned_agent_id: 'agent-jack',
+    bay_unit: 'Van Unit 05 · Mobile Bay',
+    trackingNumber: 'TRK-MP-8812-BLR',
+    currentStepIndex: 2,
+    deliveryNotes: 'Dispatched via Mobile Bay Unit 05. Tamper-evident holographic seal scanned.',
+    otpCode: '4928',
+  },
+  {
+    id: 'MP-PRT-2409-3190',
+    customer_id: 'cust-priya-nair',
+    customer_name: 'Priya Nair',
+    phone: '+91 98450 12345',
+    delivery_address: '402 Palm Heights, Indiranagar 100ft Rd, Bengaluru',
+    vehicle_target: '2022 Honda City ZX · KA 03 NA 4421',
+    items: [
+      {
+        partId: 'part-cabin-filter',
+        name: 'Activated Carbon PM2.5 Cabin Air Filter',
+        category: 'Filters',
+        partNumber: 'FLT-AC-CAB-950',
+        quantity: 1,
+        unitPrice: 950,
+        totalPrice: 950,
+        warrantyMonths: 12,
+      },
+      {
+        partId: 'part-brake-fluid',
+        name: 'DOT 4 High-Boiling Hydraulic Brake Fluid',
+        category: 'Fluids & Lubricants',
+        partNumber: 'FLUID-DOT4-HT-1600',
+        quantity: 1,
+        unitPrice: 1600,
+        totalPrice: 1600,
+        warrantyMonths: 12,
+      },
+    ],
+    subtotal: 2550,
+    deliveryFee: 0,
+    totalAmount: 2550,
+    paymentMethod: 'UPI / Online',
+    paymentStatus: 'Paid',
+    status: 'QC & Packing',
+    orderDate: 'Today, 11:30 AM',
+    estimatedDelivery: 'Today by 07:30 PM',
+    assigned_agent: 'Jack',
+    assigned_agent_id: 'agent-jack',
+    bay_unit: 'Van Unit 05 · Mobile Bay',
+    trackingNumber: 'TRK-MP-3190-BLR',
+    currentStepIndex: 1,
+    deliveryNotes: 'Packaged in humidity-controlled container at Central Parts Hub.',
+    otpCode: '7721',
+  },
+  {
+    id: 'MP-PRT-2409-1402',
+    customer_id: 'cust-rhea-chakraborty',
+    customer_name: 'Rhea Chakraborty',
+    phone: '+91 98201 77412',
+    delivery_address: '802 Sobha Indraprastha, Rajajinagar, Bengaluru',
+    vehicle_target: '2022 BMW 330Li M Sport · KA 04 NB 9011',
+    items: [
+      {
+        partId: 'part-brake-pads-front',
+        name: 'OEM Ceramic Front Brake Pad Set',
+        category: 'Braking',
+        partNumber: 'BRK-PAD-FRT-11800',
+        quantity: 1,
+        unitPrice: 11800,
+        totalPrice: 11800,
+        warrantyMonths: 24,
+      },
+    ],
+    subtotal: 11800,
+    deliveryFee: 0,
+    totalAmount: 11800,
+    paymentMethod: 'UPI / Online',
+    paymentStatus: 'Paid',
+    status: 'Delivered',
+    orderDate: 'Yesterday, 02:40 PM',
+    estimatedDelivery: 'Delivered on time',
+    assigned_agent: 'Arjun Kapoor',
+    assigned_agent_id: 'agent-arjun-kapoor',
+    bay_unit: 'Van Unit 04 · Mobile Bay',
+    trackingNumber: 'TRK-MP-1402-BLR',
+    currentStepIndex: 3,
+    deliveryNotes: 'Delivered to resident with e-signature and physical warranty card handover.',
+    otpCode: '8830',
+  },
+];
+
+export function getStoredPartOrders(): PartDeliveryOrder[] {
+  if (typeof window === 'undefined') return INITIAL_PART_ORDERS;
+  try {
+    const raw = localStorage.getItem('mechapro_part_orders');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to parse stored part orders:', e);
+  }
+  return INITIAL_PART_ORDERS;
+}
+
+export function saveStoredPartOrders(orders: PartDeliveryOrder[]): void {
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('mechapro_part_orders', JSON.stringify(orders));
+    } catch (e) {
+      console.warn('Failed to save part orders:', e);
+    }
+  }
+}
