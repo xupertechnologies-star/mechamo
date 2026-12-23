@@ -7,13 +7,13 @@ export type AgentDutyStatus = 'On Duty' | 'En Route' | 'On Break' | 'Off Duty';
 export type AttendanceStatus = 'Present' | 'Half Day' | 'Absent' | 'On Leave';
 
 export const CITY_ZONES: string[] = [
-  'HSR & Koramangala',
-  'Indiranagar & CBD',
-  'Whitefield & Mahadevapura',
-  'Rajajinagar & Malleswaram',
-  'Jayanagar & JP Nagar',
-  'Electronic City & Bommanahalli',
-  'Yelahanka & Hebbal',
+  'Banjara Hills & Jubilee Hills',
+  'Secunderabad & Begumpet',
+  'Gachibowli & HITEC City',
+  'Madhapur & Kondapur',
+  'Kukatpally & Miyapur',
+  'LB Nagar & Dilsukhnagar',
+  'Attapur & Mehdipatnam',
 ];
 
 export const MECHANIC_SPECIALIZATIONS: string[] = [
@@ -78,13 +78,13 @@ export interface AgentPayoutRecord {
 }
 
 const ZONE_KEYWORDS: { zone: string; keywords: string[] }[] = [
-  { zone: 'HSR & Koramangala', keywords: ['hsr', 'koramangala', 'bellandur', 'sarjapur', 'btm', 'sector 2', 'sector 1'] },
-  { zone: 'Indiranagar & CBD', keywords: ['indiranagar', 'mg road', 'ulsoor', 'domlur', 'cbd', '100ft', 'brigade', 'richmond', 'cv raman'] },
-  { zone: 'Whitefield & Mahadevapura', keywords: ['whitefield', 'mahadevapura', 'marathahalli', 'brookefield', 'varthur', 'hoodi', 'itpl'] },
-  { zone: 'Rajajinagar & Malleswaram', keywords: ['rajajinagar', 'malleswaram', 'yeshwanthpur', 'vijayanagar', 'basaveshwaranagar', 'indraprastha'] },
-  { zone: 'Jayanagar & JP Nagar', keywords: ['jayanagar', 'jp nagar', 'banashankari', 'basavanagudi', 'bannerghatta'] },
-  { zone: 'Electronic City & Bommanahalli', keywords: ['electronic city', 'e-city', 'bommanahalli', 'hosur', 'kudlu', 'singasandra'] },
-  { zone: 'Yelahanka & Hebbal', keywords: ['yelahanka', 'hebbal', 'sahakarnagar', 'jakkur', 'thanisandra', 'nagawara', 'manyata'] },
+  { zone: 'Banjara Hills & Jubilee Hills', keywords: ['banjara', 'jubilee', 'panjagutta', 'somajiguda', 'filmnagar', 'road no', 'sr nagar', 'ameerpet', 'khairatabad'] },
+  { zone: 'Secunderabad & Begumpet', keywords: ['secunderabad', 'begumpet', 'marredpally', 'tarnaka', 'paradise', 'himayatnagar', 'abids', 'koti', 'bowenpally', 'trimulgherry'] },
+  { zone: 'Gachibowli & HITEC City', keywords: ['gachibowli', 'hitec', 'hi-tech', 'raidurg', 'financial district', 'nanakramguda', 'kokapet', 'manikonda', 'tellapur', 'cyber towers'] },
+  { zone: 'Madhapur & Kondapur', keywords: ['madhapur', 'kondapur', 'kothaguda', 'hafeezpet', 'chanda nagar', 'botanical', 'shilparamam', 'ayyappa'] },
+  { zone: 'Kukatpally & Miyapur', keywords: ['kukatpally', 'kphb', 'miyapur', 'moosapet', 'balanagar', 'bachupally', 'nizampet', 'pragathi nagar'] },
+  { zone: 'LB Nagar & Dilsukhnagar', keywords: ['lb nagar', 'dilsukhnagar', 'uppal', 'kothapet', 'nagole', 'vanasthalipuram', 'malakpet', 'chaitanyapuri', 'habsiguda'] },
+  { zone: 'Attapur & Mehdipatnam', keywords: ['attapur', 'mehdipatnam', 'tolichowki', 'rajendranagar', 'shamshabad', 'langar houz', 'masab tank', 'narsingi'] },
 ];
 
 export function detectZoneFromAddress(address: string): string {
@@ -94,7 +94,7 @@ export function detectZoneFromAddress(address: string): string {
       return entry.zone;
     }
   }
-  return 'HSR & Koramangala';
+  return 'Banjara Hills & Jubilee Hills';
 }
 
 export interface MechanicAllocationMatch {

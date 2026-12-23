@@ -80,7 +80,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 MJ',
+    defaultRegPrefix: 'TS 09 MJ',
   },
   {
     brand: 'Hyundai',
@@ -88,7 +88,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Compact Standard',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 03 MR',
+    defaultRegPrefix: 'TS 07 MR',
   },
   {
     brand: 'Hyundai',
@@ -96,7 +96,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 05 MN',
+    defaultRegPrefix: 'TS 09 MN',
   },
   {
     brand: 'BMW',
@@ -104,7 +104,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 04 NB',
+    defaultRegPrefix: 'TS 09 NB',
   },
   {
     brand: 'BMW',
@@ -112,7 +112,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 MW',
+    defaultRegPrefix: 'TS 09 MW',
   },
   {
     brand: 'BMW',
@@ -120,7 +120,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 03 NX',
+    defaultRegPrefix: 'TS 07 NX',
   },
   {
     brand: 'Volkswagen',
@@ -128,7 +128,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 03 MP',
+    defaultRegPrefix: 'TS 07 MP',
   },
   {
     brand: 'Volkswagen',
@@ -136,7 +136,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 04 MT',
+    defaultRegPrefix: 'TS 09 MT',
   },
   {
     brand: 'Mercedes-Benz',
@@ -144,7 +144,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 51 MF',
+    defaultRegPrefix: 'TS 07 MF',
   },
   {
     brand: 'Mercedes-Benz',
@@ -152,7 +152,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 ME',
+    defaultRegPrefix: 'TS 09 ME',
   },
   {
     brand: 'Honda Cars',
@@ -160,7 +160,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 04 MH',
+    defaultRegPrefix: 'TS 09 MH',
   },
   {
     brand: 'Honda Cars',
@@ -168,7 +168,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 ME',
+    defaultRegPrefix: 'TS 09 ME',
   },
   {
     brand: 'Toyota',
@@ -176,7 +176,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Rugged SUV',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 05 TF',
+    defaultRegPrefix: 'TS 09 TF',
   },
   {
     brand: 'Toyota',
@@ -184,7 +184,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 02 TI',
+    defaultRegPrefix: 'TS 08 TI',
   },
   {
     brand: 'Tata',
@@ -192,7 +192,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Compact Standard',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 TN',
+    defaultRegPrefix: 'TS 09 TN',
   },
   {
     brand: 'Tata',
@@ -200,7 +200,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Rugged SUV',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 03 TH',
+    defaultRegPrefix: 'TS 07 TH',
   },
   {
     brand: 'Maruti Suzuki',
@@ -208,7 +208,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2018, 2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Compact Standard',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 04 MS',
+    defaultRegPrefix: 'TS 09 MS',
   },
   {
     brand: 'Maruti Suzuki',
@@ -216,7 +216,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Compact Standard',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 GV',
+    defaultRegPrefix: 'TS 09 GV',
   },
   {
     brand: 'Mahindra',
@@ -224,7 +224,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Rugged SUV',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 05 MX',
+    defaultRegPrefix: 'TS 09 MX',
   },
   {
     brand: 'Mahindra',
@@ -232,7 +232,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Rugged SUV',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 02 MT',
+    defaultRegPrefix: 'TS 08 MT',
   },
   {
     brand: 'Audi',
@@ -240,7 +240,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 MV',
+    defaultRegPrefix: 'TS 09 MV',
   },
   {
     brand: 'Audi',
@@ -248,7 +248,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Luxury European',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 MV',
+    defaultRegPrefix: 'TS 09 MV',
   },
 
   // ================= 2-WHEELERS (BIKES & SCOOTERS) =================
@@ -258,7 +258,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Premium Cruiser',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 05 RE',
+    defaultRegPrefix: 'TS 09 RE',
   },
   {
     brand: 'Royal Enfield',
@@ -266,7 +266,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Premium Cruiser',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 RH',
+    defaultRegPrefix: 'TS 09 RH',
   },
   {
     brand: 'Royal Enfield',
@@ -274,7 +274,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 04 HM',
+    defaultRegPrefix: 'TS 09 HM',
   },
   {
     brand: 'Royal Enfield',
@@ -282,7 +282,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Premium Cruiser',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 03 RM',
+    defaultRegPrefix: 'TS 07 RM',
   },
   {
     brand: 'Honda Two-Wheelers',
@@ -290,7 +290,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 02 HA',
+    defaultRegPrefix: 'TS 08 HA',
   },
   {
     brand: 'Honda Two-Wheelers',
@@ -298,7 +298,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Commuter Bike',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 04 HS',
+    defaultRegPrefix: 'TS 09 HS',
   },
   {
     brand: 'Honda Two-Wheelers',
@@ -306,7 +306,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Premium Cruiser',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 HC',
+    defaultRegPrefix: 'TS 09 HC',
   },
   {
     brand: 'Yamaha',
@@ -314,7 +314,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 05 YM',
+    defaultRegPrefix: 'TS 09 YM',
   },
   {
     brand: 'Yamaha',
@@ -322,7 +322,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 YR',
+    defaultRegPrefix: 'TS 09 YR',
   },
   {
     brand: 'Yamaha',
@@ -330,7 +330,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 03 YF',
+    defaultRegPrefix: 'TS 07 YF',
   },
   {
     brand: 'Yamaha',
@@ -338,7 +338,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 YA',
+    defaultRegPrefix: 'TS 09 YA',
   },
   {
     brand: 'TVS',
@@ -346,7 +346,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 03 TJ',
+    defaultRegPrefix: 'TS 07 TJ',
   },
   {
     brand: 'TVS',
@@ -354,7 +354,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 04 TA',
+    defaultRegPrefix: 'TS 09 TA',
   },
   {
     brand: 'TVS',
@@ -362,7 +362,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Commuter Bike',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 TR',
+    defaultRegPrefix: 'TS 09 TR',
   },
   {
     brand: 'TVS',
@@ -370,7 +370,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 05 TN',
+    defaultRegPrefix: 'TS 09 TN',
   },
   {
     brand: 'Bajaj',
@@ -378,7 +378,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 BP',
+    defaultRegPrefix: 'TS 09 BP',
   },
   {
     brand: 'Bajaj',
@@ -386,7 +386,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 03 BD',
+    defaultRegPrefix: 'TS 07 BD',
   },
   {
     brand: 'Bajaj',
@@ -394,7 +394,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Commuter Bike',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 02 BP',
+    defaultRegPrefix: 'TS 08 BP',
   },
   {
     brand: 'Bajaj',
@@ -402,7 +402,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 BC',
+    defaultRegPrefix: 'TS 09 BC',
   },
   {
     brand: 'KTM',
@@ -410,7 +410,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 05 KD',
+    defaultRegPrefix: 'TS 09 KD',
   },
   {
     brand: 'KTM',
@@ -418,7 +418,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 04 KR',
+    defaultRegPrefix: 'TS 09 KR',
   },
   {
     brand: 'Hero MotoCorp',
@@ -426,7 +426,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2019, 2020, 2021, 2022, 2023, 2024],
     segment: 'Commuter Bike',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 02 HS',
+    defaultRegPrefix: 'TS 08 HS',
   },
   {
     brand: 'Hero MotoCorp',
@@ -434,7 +434,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Commuter Bike',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 03 HD',
+    defaultRegPrefix: 'TS 07 HD',
   },
   {
     brand: 'Hero MotoCorp',
@@ -442,7 +442,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 HX',
+    defaultRegPrefix: 'TS 09 HX',
   },
   {
     brand: 'Suzuki Two-Wheelers',
@@ -450,7 +450,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 05 SA',
+    defaultRegPrefix: 'TS 09 SA',
   },
   {
     brand: 'Suzuki Two-Wheelers',
@@ -458,7 +458,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Sports & Tourer',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 04 SG',
+    defaultRegPrefix: 'TS 09 SG',
   },
   {
     brand: 'Ather',
@@ -466,7 +466,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     years: [2022, 2023, 2024],
     segment: 'Scooter / Moped',
     vehicleType: '2-Wheeler',
-    defaultRegPrefix: 'KA 01 EA',
+    defaultRegPrefix: 'TS 09 EA',
   },
 ];
 
@@ -1068,7 +1068,7 @@ export function findVehicleModel(brandOrSearch: string, modelStr?: string): Vehi
       years: [2021, 2022, 2023, 2024],
       segment: 'Premium Cruiser',
       vehicleType: '2-Wheeler',
-      defaultRegPrefix: 'KA 05 RE',
+      defaultRegPrefix: 'TS 09 RE',
     };
   }
 
@@ -1078,11 +1078,11 @@ export function findVehicleModel(brandOrSearch: string, modelStr?: string): Vehi
     years: [2020, 2021, 2022, 2023, 2024],
     segment: 'Midsize Premium',
     vehicleType: '4-Wheeler',
-    defaultRegPrefix: 'KA 01 MJ',
+    defaultRegPrefix: 'TS 09 MJ',
   };
 }
 
-// Parse vehicle string like "2021 Hyundai Creta · KA 01 MJ 2846" or "2022 Royal Enfield Classic 350 · KA 05 RE 3500"
+// Parse vehicle string like "2021 Hyundai Creta · TS 09 MJ 2846" or "2022 Royal Enfield Classic 350 · TS 09 RE 3500"
 export function parseVehicleInfo(vehicleStr: string): {
   year: number;
   brand: string;
@@ -1094,7 +1094,7 @@ export function parseVehicleInfo(vehicleStr: string): {
   const cleaned = vehicleStr || '';
   const parts = cleaned.split('·').map((s) => s.trim());
   const makeModelPart = parts[0] || '';
-  const regPart = parts[1] || 'KA 01 AB 1234';
+  const regPart = parts[1] || 'TS 09 AB 1234';
 
   const yearMatch = makeModelPart.match(/\b(201\d|202\d)\b/);
   const year = yearMatch ? parseInt(yearMatch[1], 10) : 2022;
@@ -1196,20 +1196,76 @@ export function buildPackageCostItems(
   return items;
 }
 
-// STORAGE KEYS & DYNAMIC CATALOG STORE FOR USER-ADDED BRANDS, MODELS, PARTS & SERVICES
+// DYNAMIC CATALOG STORE (SYNCED WITH FIRESTORE; IN-MEMORY CACHE + LOCAL FALLBACK)
 const STORAGE_KEYS = {
   MODELS: 'mechamo_vehicle_models_catalog',
   PARTS: 'mechamo_parts_catalog',
   SERVICES: 'mechamo_services_catalog',
 };
 
+let runtimeModels: VehicleModel[] | null = null;
+let runtimeParts: CatalogPart[] | null = null;
+let runtimeServices: CatalogService[] | null = null;
+const catalogListeners = new Set<() => void>();
+
+export function notifyCatalogUpdated() {
+  catalogListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function subscribeCatalogUpdates(listener: () => void): () => void {
+  catalogListeners.add(listener);
+  return () => {
+    catalogListeners.delete(listener);
+  };
+}
+
+export function applyRemoteCatalogSnapshot(snapshot: {
+  models?: VehicleModel[];
+  parts?: CatalogPart[];
+  services?: CatalogService[];
+}) {
+  let changed = false;
+  if (snapshot.models && snapshot.models.length > 0) {
+    runtimeModels = snapshot.models;
+    changed = true;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.MODELS, JSON.stringify(snapshot.models));
+    }
+  }
+  if (snapshot.parts && snapshot.parts.length > 0) {
+    runtimeParts = snapshot.parts;
+    changed = true;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.PARTS, JSON.stringify(snapshot.parts));
+    }
+  }
+  if (snapshot.services && snapshot.services.length > 0) {
+    runtimeServices = snapshot.services;
+    changed = true;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(snapshot.services));
+    }
+  }
+  if (changed) notifyCatalogUpdated();
+}
+
 export function getStoredVehicleModels(): VehicleModel[] {
+  if (runtimeModels && runtimeModels.length > 0) return runtimeModels;
   if (typeof window === 'undefined') return VEHICLE_MODELS;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.MODELS);
     if (!raw) return VEHICLE_MODELS;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      runtimeModels = parsed;
+      return parsed;
+    }
   } catch {
     // fallback to initial catalog
   }
@@ -1217,18 +1273,24 @@ export function getStoredVehicleModels(): VehicleModel[] {
 }
 
 export function saveStoredVehicleModels(models: VehicleModel[]) {
+  runtimeModels = models;
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.MODELS, JSON.stringify(models));
   }
+  notifyCatalogUpdated();
 }
 
 export function getStoredCatalogParts(): CatalogPart[] {
+  if (runtimeParts && runtimeParts.length > 0) return runtimeParts;
   if (typeof window === 'undefined') return CATALOG_PARTS;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PARTS);
     if (!raw) return CATALOG_PARTS;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      runtimeParts = parsed;
+      return parsed;
+    }
   } catch {
     // fallback
   }
@@ -1236,18 +1298,24 @@ export function getStoredCatalogParts(): CatalogPart[] {
 }
 
 export function saveStoredCatalogParts(parts: CatalogPart[]) {
+  runtimeParts = parts;
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.PARTS, JSON.stringify(parts));
   }
+  notifyCatalogUpdated();
 }
 
 export function getStoredCatalogServices(): CatalogService[] {
+  if (runtimeServices && runtimeServices.length > 0) return runtimeServices;
   if (typeof window === 'undefined') return CATALOG_SERVICES;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SERVICES);
     if (!raw) return CATALOG_SERVICES;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      runtimeServices = parsed;
+      return parsed;
+    }
   } catch {
     // fallback
   }
@@ -1255,17 +1323,23 @@ export function getStoredCatalogServices(): CatalogService[] {
 }
 
 export function saveStoredCatalogServices(services: CatalogService[]) {
+  runtimeServices = services;
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
   }
+  notifyCatalogUpdated();
 }
 
 export function resetCatalogToDefault() {
+  runtimeModels = null;
+  runtimeParts = null;
+  runtimeServices = null;
   if (typeof window !== 'undefined') {
     localStorage.removeItem(STORAGE_KEYS.MODELS);
     localStorage.removeItem(STORAGE_KEYS.PARTS);
     localStorage.removeItem(STORAGE_KEYS.SERVICES);
   }
+  notifyCatalogUpdated();
 }
 
 /**

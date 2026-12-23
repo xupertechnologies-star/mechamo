@@ -50,7 +50,7 @@ interface VehicleCatalogEstimatorProps {
 }
 
 export function VehicleCatalogEstimator({
-  initialVehicle = '2021 Hyundai Creta · KA 01 MJ 2846',
+  initialVehicle = '2021 Hyundai Creta · TS 09 MJ 2846',
   onSelectEstimateItems,
   mode = 'customer-embedded',
   canManageCatalog = mode === 'agent-modal',
@@ -79,7 +79,7 @@ export function VehicleCatalogEstimator({
   const [selectedBrand, setSelectedBrand] = useState<string>(parsedInit.brand);
   const [selectedModel, setSelectedModel] = useState<string>(parsedInit.model);
   const [selectedYear, setSelectedYear] = useState<number>(parsedInit.year);
-  const [regNumber, setRegNumber] = useState<string>(parsedInit.registration || 'KA 01 MJ 2846');
+  const [regNumber, setRegNumber] = useState<string>(parsedInit.registration || 'TS 09 MJ 2846');
 
   // Filter models for chosen category and brand
   const filteredModelsByCategory = useMemo(() => {
@@ -264,19 +264,19 @@ export function VehicleCatalogEstimator({
   return (
     <div className="vehicle-catalog-estimator space-y-6">
       {/* HEADER BAR & VEHICLE SELECTOR */}
-      <div className="border border-[#262626] bg-[#111111] p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#222222]">
+      <div className="border border-[#262B34] bg-[#14161A] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#22262E]">
           <div>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#FF7A00]" />
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#FF7A00]">
+              <span className="w-2 h-2 rounded-full bg-[#F5A623]" />
+              <span className="font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#F5A623]">
                 VEHICLE-CALIBRATED PRICING MATRIX
               </span>
             </div>
             <h3 className="font-display text-xl sm:text-2xl font-bold uppercase text-white mt-1">
               Select Vehicle Model & Year
             </h3>
-            <p className="text-xs text-[#888888] mt-0.5">
+            <p className="text-xs text-[#8E96A4] mt-0.5">
               Spare parts and labor costs automatically calibrate to exact OEM engineering specs.
             </p>
           </div>
@@ -285,12 +285,12 @@ export function VehicleCatalogEstimator({
             <span
               className={`px-2.5 py-1 text-[10px] font-mono-tech font-bold uppercase tracking-wider border ${
                 segment === 'Luxury European'
-                  ? 'bg-[#291B0F] border-[#663A16] text-[#FF9E00]'
+                  ? 'bg-[#291B0F] border-[#663A16] text-[#FBBF24]'
                   : segment === 'Rugged SUV'
-                  ? 'bg-[#192211] border-[#374E20] text-[#A3E635]'
+                  ? 'bg-[#192211] border-[#374E20] text-[#E5B85B]'
                   : segment === 'Midsize Premium'
                   ? 'bg-[#151D29] border-[#253A5A] text-[#60A5FA]'
-                  : 'bg-[#1A1A1A] border-[#333333] text-[#CCCCCC]'
+                  : 'bg-[#1E222A] border-[#363D4A] text-[#D1D6E0]'
               }`}
             >
               {segment} Segment
@@ -300,7 +300,7 @@ export function VehicleCatalogEstimator({
               <button
                 type="button"
                 onClick={() => setCatalogManagerOpen(true)}
-                className="px-2.5 py-1 bg-[#161616] hover:bg-[#202020] border border-[#333333] hover:border-[#A3E635] text-[#A3E635] text-[10px] font-mono-tech uppercase font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-2.5 py-1 bg-[#1A1D23] hover:bg-[#222730] border border-[#363D4A] hover:border-[#E5B85B] text-[#E5B85B] text-[10px] font-mono-tech uppercase font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                 title="Manage brand catalog, models, parts and rates (Agent only)"
               >
                 <SlidersHorizontal size={11} />
@@ -308,10 +308,10 @@ export function VehicleCatalogEstimator({
               </button>
             ) : (
               <span
-                className="px-2.5 py-1 bg-[#121212] border border-[#262626] text-[#888888] text-[10px] font-mono-tech uppercase flex items-center gap-1.5"
+                className="px-2.5 py-1 bg-[#14161A] border border-[#262B34] text-[#8E96A4] text-[10px] font-mono-tech uppercase flex items-center gap-1.5"
                 title="Pre-loaded catalog rates are verified and maintained by Mechamo Field Agents"
               >
-                <ShieldCheck size={11} className="text-[#FF7A00]" />
+                <ShieldCheck size={11} className="text-[#F5A623]" />
                 <span>OEM Verified · Agent Managed</span>
               </span>
             )}
@@ -322,13 +322,13 @@ export function VehicleCatalogEstimator({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
           {/* Brand */}
           <div className="sm:col-span-4">
-            <label className="block text-[11px] font-mono-tech uppercase text-[#888888] mb-1.5">
+            <label className="block text-[11px] font-mono-tech uppercase text-[#8E96A4] mb-1.5">
               1. Brand
             </label>
             <select
               value={selectedBrand}
               onChange={(e) => handleBrandChange(e.target.value)}
-              className="w-full bg-[#0C0C0C] border border-[#2A2A2A] focus:border-[#FF7A00] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
+              className="w-full bg-[#101216] border border-[#2C313C] focus:border-[#F5A623] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
             >
               {Array.from(new Set(vehicleModelsList.map((m) => m.brand))).map((brand) => (
                 <option key={brand} value={brand}>
@@ -340,13 +340,13 @@ export function VehicleCatalogEstimator({
 
           {/* Model */}
           <div className="sm:col-span-5">
-            <label className="block text-[11px] font-mono-tech uppercase text-[#888888] mb-1.5">
+            <label className="block text-[11px] font-mono-tech uppercase text-[#8E96A4] mb-1.5">
               2. Vehicle Model
             </label>
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full bg-[#0C0C0C] border border-[#2A2A2A] focus:border-[#FF7A00] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
+              className="w-full bg-[#101216] border border-[#2C313C] focus:border-[#F5A623] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
             >
               {availableModels.map((m) => (
                 <option key={m.model} value={m.model}>
@@ -358,13 +358,13 @@ export function VehicleCatalogEstimator({
 
           {/* Year */}
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-mono-tech uppercase text-[#888888] mb-1.5">
+            <label className="block text-[11px] font-mono-tech uppercase text-[#8E96A4] mb-1.5">
               3. Model Year
             </label>
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(parseInt(e.target.value, 10))}
-              className="w-full bg-[#0C0C0C] border border-[#2A2A2A] focus:border-[#FF7A00] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
+              className="w-full bg-[#101216] border border-[#2C313C] focus:border-[#F5A623] text-xs text-white px-3 py-2.5 outline-none font-medium cursor-pointer"
             >
               {availableYears.map((yr) => (
                 <option key={yr} value={yr}>
@@ -377,16 +377,16 @@ export function VehicleCatalogEstimator({
       </div>
 
       {/* CATALOG ESTIMATION MODE SWITCHER: PRELOADED PACKAGES vs CUSTOM PARTS */}
-      <div className="border border-[#262626] bg-[#101010] p-4 sm:p-6 space-y-5">
+      <div className="border border-[#262B34] bg-[#14161A] p-4 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex border border-[#2A2A2A] bg-[#0A0A0A] p-0.5">
+          <div className="inline-flex border border-[#2C313C] bg-[#0B0C0E] p-0.5">
             <button
               type="button"
               onClick={() => setCatalogTab('packages')}
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 ${
                 catalogTab === 'packages'
-                  ? 'bg-[#FF7A00] text-black'
-                  : 'text-[#888888] hover:text-white'
+                  ? 'bg-[#F5A623] text-black'
+                  : 'text-[#8E96A4] hover:text-white'
               }`}
             >
               <Package size={14} />
@@ -397,8 +397,8 @@ export function VehicleCatalogEstimator({
               onClick={() => setCatalogTab('custom')}
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 ${
                 catalogTab === 'custom'
-                  ? 'bg-[#FF7A00] text-black'
-                  : 'text-[#888888] hover:text-white'
+                  ? 'bg-[#F5A623] text-black'
+                  : 'text-[#8E96A4] hover:text-white'
               }`}
             >
               <SlidersHorizontal size={14} />
@@ -407,10 +407,10 @@ export function VehicleCatalogEstimator({
           </div>
 
           <div className="text-right">
-            <span className="font-mono-tech text-[10px] text-[#777777] uppercase block">
+            <span className="font-mono-tech text-[10px] text-[#7C8594] uppercase block">
               Calculated Vehicle Estimate
             </span>
-            <strong className="font-display text-2xl font-bold text-[#A3E635] tabular-nums">
+            <strong className="font-display text-2xl font-bold text-[#E5B85B] tabular-nums">
               {formatINR(grandTotal)}
             </strong>
           </div>
@@ -430,13 +430,13 @@ export function VehicleCatalogEstimator({
                   onClick={() => setSelectedPackageId(pkg.id)}
                   className={`p-4 border transition-all cursor-pointer flex flex-col justify-between ${
                     isSelected
-                      ? 'border-[#FF7A00] bg-[#1F170A] shadow-md'
-                      : 'border-[#262626] bg-[#0D0D0D] hover:border-[#3A3A3A]'
+                      ? 'border-[#F5A623] bg-[#1F170A] shadow-md'
+                      : 'border-[#262B34] bg-[#101216] hover:border-[#3F4756]'
                   }`}
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="px-2 py-0.5 bg-[#141414] border border-[#2B2B2B] text-[10px] font-mono-tech text-[#FF7A00] uppercase font-semibold">
+                      <span className="px-2 py-0.5 bg-[#181B21] border border-[#2D323D] text-[10px] font-mono-tech text-[#F5A623] uppercase font-semibold">
                         {pkg.serviceType}
                       </span>
                       <strong className="font-display text-xl font-bold text-white tabular-nums">
@@ -447,18 +447,18 @@ export function VehicleCatalogEstimator({
                     <h4 className="font-display text-lg font-bold text-white uppercase tracking-wide">
                       {pkg.name}
                     </h4>
-                    <p className="text-xs text-[#999999] leading-relaxed">{pkg.description}</p>
+                    <p className="text-xs text-[#A1A7B3] leading-relaxed">{pkg.description}</p>
                   </div>
 
                   {/* Included line items preview */}
-                  <div className="mt-4 pt-3 border-t border-[#262626] space-y-1">
-                    <span className="text-[10px] font-mono-tech text-[#777777] uppercase block mb-1">
+                  <div className="mt-4 pt-3 border-t border-[#262B34] space-y-1">
+                    <span className="text-[10px] font-mono-tech text-[#7C8594] uppercase block mb-1">
                       Included for {selectedBrand} {selectedModel}:
                     </span>
                     {items.map((item, itemIdx) => (
                       <div
                         key={`${item.id || 'pkg-item'}-${itemIdx}`}
-                        className="flex items-center justify-between text-[11px] font-mono-tech text-[#CCCCCC]"
+                        className="flex items-center justify-between text-[11px] font-mono-tech text-[#D1D6E0]"
                       >
                         <span className="truncate max-w-[240px]">
                           • {item.label.split('(')[0].trim()}
@@ -477,15 +477,15 @@ export function VehicleCatalogEstimator({
         {catalogTab === 'custom' && (
           <div className="space-y-6">
             {/* Search and Category Filter */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pb-3 border-b border-[#222222]">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pb-3 border-b border-[#22262E]">
               <div className="relative w-full sm:max-w-xs">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#777777]" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7C8594]" />
                 <input
                   type="text"
                   value={itemSearch}
                   onChange={(e) => setItemSearch(e.target.value)}
                   placeholder="Filter parts or services..."
-                  className="w-full bg-[#0C0C0C] border border-[#262626] text-xs text-white pl-9 pr-3 py-2 outline-none focus:border-[#FF7A00]"
+                  className="w-full bg-[#101216] border border-[#262B34] text-xs text-white pl-9 pr-3 py-2 outline-none focus:border-[#F5A623]"
                 />
               </div>
 
@@ -497,8 +497,8 @@ export function VehicleCatalogEstimator({
                     onClick={() => setItemCategoryFilter(cat)}
                     className={`px-2.5 py-1 text-[11px] font-mono-tech uppercase cursor-pointer whitespace-nowrap ${
                       itemCategoryFilter === cat
-                        ? 'bg-[#FF7A00] text-black font-bold'
-                        : 'bg-[#141414] border border-[#262626] text-[#888888] hover:text-white'
+                        ? 'bg-[#F5A623] text-black font-bold'
+                        : 'bg-[#181B21] border border-[#262B34] text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {cat}
@@ -509,7 +509,7 @@ export function VehicleCatalogEstimator({
 
             {/* Services Section */}
             <div className="space-y-3">
-              <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#A3E635] block">
+              <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#E5B85B] block">
                 LABOR & TECHNICAL SERVICES ({selectedBrand} {selectedModel})
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -522,26 +522,26 @@ export function VehicleCatalogEstimator({
                       key={serv.id}
                       className={`p-3 border flex items-start gap-3 cursor-pointer transition-colors ${
                         isChecked
-                          ? 'border-[#A3E635] bg-[#162112]'
-                          : 'border-[#262626] bg-[#0C0C0C] hover:border-[#383838]'
+                          ? 'border-[#E5B85B] bg-[#162112]'
+                          : 'border-[#262B34] bg-[#101216] hover:border-[#3C4352]'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleService(serv.id)}
-                        className="mt-1 accent-[#A3E635]"
+                        className="mt-1 accent-[#E5B85B]"
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-xs text-white font-medium truncate">
                             {serv.name}
                           </strong>
-                          <span className="font-mono-tech text-xs text-[#A3E635] font-bold">
+                          <span className="font-mono-tech text-xs text-[#E5B85B] font-bold">
                             {formatINR(price)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#888888] mt-0.5 leading-snug">
+                        <p className="text-[11px] text-[#8E96A4] mt-0.5 leading-snug">
                           {serv.description}
                         </p>
                       </div>
@@ -552,8 +552,8 @@ export function VehicleCatalogEstimator({
             </div>
 
             {/* Spare Parts Section */}
-            <div className="space-y-3 pt-3 border-t border-[#222222]">
-              <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#FF7A00] block">
+            <div className="space-y-3 pt-3 border-t border-[#22262E]">
+              <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#F5A623] block">
                 OEM SPARE PARTS & REPLACEMENTS ({selectedBrand} {selectedModel})
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -566,34 +566,34 @@ export function VehicleCatalogEstimator({
                       key={part.id}
                       className={`p-3 border flex items-start gap-3 cursor-pointer transition-colors ${
                         isChecked
-                          ? 'border-[#FF7A00] bg-[#24160A]'
-                          : 'border-[#262626] bg-[#0C0C0C] hover:border-[#383838]'
+                          ? 'border-[#F5A623] bg-[#1F190E]'
+                          : 'border-[#262B34] bg-[#101216] hover:border-[#3C4352]'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => togglePart(part.id)}
-                        className="mt-1 accent-[#FF7A00]"
+                        className="mt-1 accent-[#F5A623]"
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-xs text-white font-medium truncate">
                             {part.name}
                           </strong>
-                          <span className="font-mono-tech text-xs text-[#FF7A00] font-bold">
+                          <span className="font-mono-tech text-xs text-[#F5A623] font-bold">
                             {formatINR(price)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="font-mono-tech text-[10px] text-[#777777]">
+                          <span className="font-mono-tech text-[10px] text-[#7C8594]">
                             [{part.category}]
                           </span>
                           <span className="font-mono-tech text-[10px] text-[#555555]">
                             OEM {part.partNumberPattern}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#888888] mt-1 leading-snug">
+                        <p className="text-[11px] text-[#8E96A4] mt-1 leading-snug">
                           {part.description}
                         </p>
                       </div>
@@ -606,20 +606,20 @@ export function VehicleCatalogEstimator({
         )}
 
         {/* ACTIVE ESTIMATE SUMMARY STRIP & APPLY BUTTON */}
-        <div className="pt-4 border-t border-[#222222] flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0A0A0A] p-4 border border-[#222222]">
+        <div className="pt-4 border-t border-[#22262E] flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0B0C0E] p-4 border border-[#22262E]">
           <div className="space-y-1">
-            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#888888] block">
+            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8E96A4] block">
               ESTIMATE DETAILS · {activeItems.length} ITEMS SELECTED
             </span>
             <div className="flex items-center gap-4 text-xs font-mono-tech">
               <span>
-                Parts: <strong className="text-[#FF7A00]">{formatINR(partsTotal)}</strong>
+                Parts: <strong className="text-[#F5A623]">{formatINR(partsTotal)}</strong>
               </span>
-              <span aria-hidden="true" className="text-[#444444]">·</span>
+              <span aria-hidden="true" className="text-[#4A5263]">·</span>
               <span>
-                Labor & Services: <strong className="text-[#A3E635]">{formatINR(servicesTotal)}</strong>
+                Labor & Services: <strong className="text-[#E5B85B]">{formatINR(servicesTotal)}</strong>
               </span>
-              <span aria-hidden="true" className="text-[#444444]">·</span>
+              <span aria-hidden="true" className="text-[#4A5263]">·</span>
               <span>
                 Total:{' '}
                 <strong className="text-white text-sm font-display font-bold">
@@ -634,7 +634,7 @@ export function VehicleCatalogEstimator({
               <button
                 type="button"
                 onClick={onCloseModal}
-                className="px-4 py-2.5 border border-[#444444] hover:border-white text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+                className="px-4 py-2.5 border border-[#4A5263] hover:border-white text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
                 Cancel
               </button>
@@ -643,7 +643,7 @@ export function VehicleCatalogEstimator({
             <button
               type="button"
               onClick={handleApply}
-              className="px-6 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Check size={14} />
               <span>

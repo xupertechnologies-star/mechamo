@@ -15,6 +15,7 @@ import {
   Package,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -48,8 +49,15 @@ interface FieldAgentPortalProps {
   payouts: AgentPayoutRecord[];
   bookings: Booking[];
   partOrders: PartDeliveryOrder[];
-  onUpdateBooking: (id: string, updates: Partial<Booking>) => void;
-  onUpdatePartOrder: (id: string, updates: Partial<PartDeliveryOrder>) => void;
+  onAcceptBooking: (bookingId: string) => Promise<void>;
+  onCancelBooking: (bookingId: string, reason: string) => Promise<void>;
+  onUpdateEstimation: (bookingId: string, costItems: CostItem[]) => Promise<void>;
+  onUpdateDeliveryStatus: (
+    orderId: string,
+    status: 'Out for Delivery' | 'Delivered',
+    otpCode?: string
+  ) => Promise<void>;
+  onRefreshPortal: () => Promise<void>;
   onChangeDutyStatus: (status: AgentDutyStatus) => Promise<void>;
   onLogout: () => Promise<void>;
 }
@@ -70,8 +78,11 @@ export function FieldAgentPortal({
   payouts,
   bookings,
   partOrders,
-  onUpdateBooking,
-  onUpdatePartOrder,
+  onAcceptBooking,
+  onCancelBooking,
+  onUpdateEstimation,
+  onUpdateDeliveryStatus,
+  onRefreshPortal,
   onChangeDutyStatus,
   onLogout,
 }: FieldAgentPortalProps) {
@@ -79,7 +90,10 @@ export function FieldAgentPortal({
 
   const [activeTab, setActiveTab] = useState<'assigned' | 'records' | 'profile'>('assigned');
   const [statusFeedback, setStatusFeedback] = useState<string>('');
+  const [errorFeedback, setErrorFeedback] = useState<string>('');
   const [dutyBusy, setDutyBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   // ---- Mechanic-only state ----
   const [selectedBookingId, setSelectedBookingId] = useState<string>('');
@@ -198,8 +212,27 @@ export function FieldAgentPortal({
   }, [myPartOrders, deliveryRecordFilter]);
 
   const showToast = (msg: string) => {
+    setErrorFeedback('');
     setStatusFeedback(msg);
     setTimeout(() => setStatusFeedback(''), 3500);
+  };
+
+  const showError = (msg: string) => {
+    setStatusFeedback('');
+    setErrorFeedback(msg);
+    setTimeout(() => setErrorFeedback(''), 5000);
+  };
+
+  const handleSyncNow = async () => {
+    setSyncing(true);
+    try {
+      await onRefreshPortal();
+      showToast('Synced latest assignments from Admin Dispatch.');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Failed to sync assignments.');
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleDutyChange = async (next: AgentDutyStatus) => {
@@ -207,34 +240,42 @@ export function FieldAgentPortal({
     try {
       await onChangeDutyStatus(next);
       showToast(`Duty status updated to ${next}.`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Failed to update duty status.');
     } finally {
       setDutyBusy(false);
     }
   };
 
   // ---- Mechanic Actions (Strictly limited to Accept, Cancel, Add/Remove Estimation) ----
-  const handleMechanicAccept = (booking: Booking) => {
-    onUpdateBooking(booking.id, {
-      mechanic_accepted: true,
-      status: booking.status === 'Requested' ? 'Inspection booked' : booking.status,
-    });
-    showToast(`Accepted booking ${booking.id}.`);
+  const handleMechanicAccept = async (booking: Booking) => {
+    setActionBusy(true);
+    try {
+      await onAcceptBooking(booking.id);
+      showToast(`Accepted booking ${booking.id}.`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Failed to accept booking.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const handleMechanicCancel = (booking: Booking) => {
+  const handleMechanicCancel = async (booking: Booking) => {
     const reason = cancelReason.trim() || 'Declined by assigned mechanic';
-    onUpdateBooking(booking.id, {
-      status: 'Cancelled',
-      mechanic_accepted: false,
-      cancelled_by: `${agent.name} (${agent.staffId})`,
-      cancellation_reason: reason,
-    });
-    setCancelTargetId(null);
-    setCancelReason('');
-    showToast(`Booking ${booking.id} cancelled and logged to your records.`);
+    setActionBusy(true);
+    try {
+      await onCancelBooking(booking.id, reason);
+      setCancelTargetId(null);
+      setCancelReason('');
+      showToast(`Booking ${booking.id} cancelled and logged to your records.`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Failed to cancel booking.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const handleAddFixedCatalogItem = (
+  const handleAddFixedCatalogItem = async (
     booking: Booking,
     label: string,
     fixedPrice: number,
@@ -246,43 +287,64 @@ export function FieldAgentPortal({
       amount: fixedPrice,
       kind,
     };
-    onUpdateBooking(booking.id, {
-      cost_items: [...(booking.cost_items || []), newItem],
-    });
-    showToast(`Added "${label}" (${formatINR(fixedPrice)}) to customer estimation.`);
+    setActionBusy(true);
+    try {
+      await onUpdateEstimation(booking.id, [...(booking.cost_items || []), newItem]);
+      showToast(`Added "${label}" (${formatINR(fixedPrice)}) to customer estimation.`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Could not update estimation.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const handleRemoveEstimationItem = (booking: Booking, indexToRemove: number) => {
+  const handleRemoveEstimationItem = async (booking: Booking, indexToRemove: number) => {
     const nextItems = (booking.cost_items || []).filter((_, idx) => idx !== indexToRemove);
-    onUpdateBooking(booking.id, { cost_items: nextItems });
-    showToast('Removed item from customer estimation.');
+    setActionBusy(true);
+    try {
+      await onUpdateEstimation(booking.id, nextItems);
+      showToast('Removed item from customer estimation.');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Could not remove estimation item.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   // ---- Delivery Agent Actions ----
-  const handleMarkOutForDelivery = (order: PartDeliveryOrder) => {
-    onUpdatePartOrder(order.id, {
-      status: 'Out for Delivery',
-      currentStepIndex: 2,
-    });
-    showToast(`Order ${order.id} marked Out for Delivery.`);
+  const handleMarkOutForDelivery = async (order: PartDeliveryOrder) => {
+    setActionBusy(true);
+    try {
+      await onUpdateDeliveryStatus(order.id, 'Out for Delivery');
+      showToast(`Order ${order.id} marked Out for Delivery.`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Failed to start delivery.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const handleCompleteDelivery = (order: PartDeliveryOrder) => {
+  const handleCompleteDelivery = async (order: PartDeliveryOrder) => {
     const enteredOtp = (otpInputs[order.id] || '').trim();
-    if (order.otpCode && enteredOtp !== order.otpCode) {
+    if (!/^[0-9]{4,6}$/.test(enteredOtp)) {
       setOtpError((prev) => ({
         ...prev,
-        [order.id]: `OTP mismatch. Ask customer for 4-digit delivery code (${order.otpCode} in demo).`,
+        [order.id]: 'Enter the 4-digit handover code provided by the customer.',
       }));
       return;
     }
     setOtpError((prev) => ({ ...prev, [order.id]: '' }));
-    onUpdatePartOrder(order.id, {
-      status: 'Delivered',
-      currentStepIndex: 3,
-      paymentStatus: 'Paid',
-    });
-    showToast(`Order ${order.id} confirmed Delivered!`);
+    setActionBusy(true);
+    try {
+      await onUpdateDeliveryStatus(order.id, 'Delivered', enteredOtp);
+      showToast(`Order ${order.id} confirmed Delivered!`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to complete delivery.';
+      setOtpError((prev) => ({ ...prev, [order.id]: msg }));
+      showError(msg);
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const totalPayoutsReceived = payouts
@@ -292,46 +354,46 @@ export function FieldAgentPortal({
   return (
     <div className="max-w-[1360px] mx-auto pb-20">
       {/* HERO HEADER */}
-      <div className="px-6 sm:px-10 py-8 border-b border-[#262626] bg-[linear-gradient(105deg,rgba(163,230,53,0.08),rgba(255,122,0,0.05)_48%,transparent_72%)] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <div className="px-6 sm:px-10 py-8 border-b border-[#262B34] bg-[linear-gradient(105deg,rgba(229,184,91,0.08),rgba(245,166,35,0.05)_48%,transparent_72%)] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <span
               className={`px-2 py-0.5 font-mono-tech text-[10px] uppercase font-bold border ${
                 isMechanic
-                  ? 'bg-[#121B0A] text-[#A3E635] border-[#273B17]'
-                  : 'bg-[#211409] text-[#FF7A00] border-[#44260F]'
+                  ? 'bg-[#1A1710] text-[#E5B85B] border-[#47391E]'
+                  : 'bg-[#1D170E] text-[#F5A623] border-[#4A3716]'
               }`}
             >
               {isMechanic ? 'TYPE 1 · MECHANIC FIELD APP' : 'TYPE 2 · DELIVERY AGENT APP'}
             </span>
-            <span className="px-2 py-0.5 bg-[#121B0A] text-[#A3E635] border border-[#273B17] font-mono-tech text-[10px] uppercase">
+            <span className="px-2 py-0.5 bg-[#1A1710] text-[#E5B85B] border border-[#47391E] font-mono-tech text-[10px] uppercase">
               LOGGED IN · ELIGIBLE FOR DISPATCH
             </span>
-            <span className="font-mono-tech text-[10px] text-[#999999]">
+            <span className="font-mono-tech text-[10px] text-[#A1A7B3]">
               #{agent.staffId} · {agent.cityZone}
             </span>
           </div>
 
           <h1
-            className="font-display font-semibold uppercase text-white mt-3 leading-[0.95]"
-            style={{ fontSize: 'clamp(2rem, 4vw, 3.25rem)' }}
+            className="font-display font-semibold text-white mt-3 leading-[1.08] tracking-tight"
+            style={{ fontSize: 'clamp(2rem, 4vw, 3.1rem)' }}
           >
             {agent.name}{' '}
-            <em className="not-italic bg-gradient-to-r from-[#A3E635] to-[#FF7A00] bg-clip-text text-transparent">
+            <em className="not-italic bg-gradient-to-r from-[#E5B85B] to-[#F5A623] bg-clip-text text-transparent">
               {isMechanic ? 'Mechanic Desk' : 'Delivery Desk'}
             </em>
           </h1>
 
-          <p className="text-xs sm:text-sm text-[#888888] mt-3 tabular-nums">
+          <p className="text-xs sm:text-sm text-[#8E96A4] mt-3 tabular-nums">
             {isMechanic ? (
               <>
                 Vehicle Class: <strong className="text-white">{agent.vehicleSpecialty || '4-Wheeler'}</strong> ·{' '}
-                Zone: <strong className="text-[#A3E635]">{agent.cityZone}</strong> ·{' '}
+                Zone: <strong className="text-[#E5B85B]">{agent.cityZone}</strong> ·{' '}
                 <strong className="text-white">{myActiveBookings.length}</strong> active assigned vehicle(s).
               </>
             ) : (
               <>
-                Delivery Zone: <strong className="text-[#FF7A00]">{agent.cityZone}</strong> ·{' '}
+                Delivery Zone: <strong className="text-[#F5A623]">{agent.cityZone}</strong> ·{' '}
                 Unit: <strong className="text-white">{agent.bayUnit}</strong> ·{' '}
                 <strong className="text-white">{myPendingOrders.length}</strong> pending spare parts delivery(s).
               </>
@@ -340,7 +402,7 @@ export function FieldAgentPortal({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex border border-[#2B2B2B] bg-[#141414] p-0.5">
+          <div className="inline-flex border border-[#2D323D] bg-[#181B21] p-0.5">
             {(['On Duty', 'En Route', 'On Break'] as AgentDutyStatus[]).map((st) => (
               <button
                 key={st}
@@ -349,14 +411,26 @@ export function FieldAgentPortal({
                 onClick={() => handleDutyChange(st)}
                 className={`px-2.5 py-1.5 text-[11px] font-mono-tech uppercase cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                   agent.dutyStatus === st
-                    ? 'bg-[#A3E635] text-black font-bold'
-                    : 'text-[#888888] hover:text-white'
+                    ? 'bg-[#E5B85B] text-black font-bold'
+                    : 'text-[#8E96A4] hover:text-white'
                 }`}
               >
                 {st}
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void handleSyncNow()}
+            data-testid="field-agent-sync-btn"
+            className="px-3.5 py-2 bg-[#181B21] hover:bg-[#21252E] border border-[#323845] hover:border-[#E5B85B] text-xs font-mono-tech text-[#D1D6E0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+            title="Sync newly allocated jobs from Admin Dispatch"
+          >
+            <RefreshCw size={13} className={syncing ? 'animate-spin text-[#E5B85B]' : 'text-[#E5B85B]'} />
+            <span>{syncing ? 'Syncing...' : 'Sync Jobs'}</span>
+          </button>
 
           <button
             type="button"
@@ -371,8 +445,8 @@ export function FieldAgentPortal({
       </div>
 
       {/* ROLE TAB SWITCHER */}
-      <div className="border-b border-[#262626] bg-[#0E0E0E] px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center border border-[#2B2B2B] bg-[#141414] p-1 gap-1">
+      <div className="border-b border-[#262B34] bg-[#101216] px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center border border-[#2D323D] bg-[#181B21] p-1 gap-1">
           <button
             type="button"
             data-testid="field-agent-tab-assigned"
@@ -380,9 +454,9 @@ export function FieldAgentPortal({
             className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer min-h-[36px] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'assigned'
                 ? isMechanic
-                  ? 'bg-[#A3E635] text-black font-bold'
-                  : 'bg-[#FF7A00] text-black font-bold'
-                : 'text-[#888888] hover:text-white'
+                  ? 'bg-[#E5B85B] text-black font-bold'
+                  : 'bg-[#F5A623] text-black font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             {isMechanic ? <Wrench size={13} /> : <Truck size={13} />}
@@ -399,8 +473,8 @@ export function FieldAgentPortal({
             onClick={() => setActiveTab('records')}
             className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer min-h-[36px] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'records'
-                ? 'bg-[#FF7A00] text-black font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#F5A623] text-black font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <ClipboardList size={13} />
@@ -417,8 +491,8 @@ export function FieldAgentPortal({
             onClick={() => setActiveTab('profile')}
             className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer min-h-[36px] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'profile'
-                ? 'bg-[#A3E635] text-black font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#E5B85B] text-black font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <User size={13} />
@@ -426,8 +500,8 @@ export function FieldAgentPortal({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-mono-tech text-[#888888]">
-          <Lock size={12} className="text-[#FF7A00]" />
+        <div className="flex items-center gap-2 text-[11px] font-mono-tech text-[#8E96A4]">
+          <Lock size={12} className="text-[#F5A623]" />
           <span>
             {isMechanic
               ? 'Catalog & prices locked by Admin · Estimation add/remove only'
@@ -436,11 +510,17 @@ export function FieldAgentPortal({
         </div>
       </div>
 
-      {/* FEEDBACK BANNER */}
+      {/* FEEDBACK BANNERS */}
       {statusFeedback && (
-        <div className="mx-6 sm:mx-10 mt-5 px-4 py-3 bg-[#121D0B] border border-[#304D1A] text-xs text-[#A3E635] font-mono-tech flex items-center gap-2">
+        <div className="mx-6 sm:mx-10 mt-5 px-4 py-3 bg-[#121D0B] border border-[#304D1A] text-xs text-[#E5B85B] font-mono-tech flex items-center gap-2">
           <CheckCircle2 size={14} />
           <span>{statusFeedback}</span>
+        </div>
+      )}
+      {errorFeedback && (
+        <div className="mx-6 sm:mx-10 mt-5 px-4 py-3 bg-[#240E0E] border border-[#521F1F] text-xs text-[#F87171] font-mono-tech flex items-center gap-2">
+          <AlertCircle size={14} />
+          <span>{errorFeedback}</span>
         </div>
       )}
 
@@ -450,9 +530,9 @@ export function FieldAgentPortal({
       {activeTab === 'assigned' && isMechanic && (
         <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[560px]">
           {/* LEFT: Assigned Vehicles List */}
-          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#262626] p-6 sm:p-8 space-y-4">
+          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#262B34] p-6 sm:p-8 space-y-4">
             <div>
-              <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase tracking-wider block">
+              <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase tracking-wider block">
                 ADMIN-ALLOCATED SERVICE JOBS
               </span>
               <h2 className="font-display text-2xl font-semibold text-white mt-1 tabular-nums">
@@ -461,12 +541,12 @@ export function FieldAgentPortal({
             </div>
 
             {myActiveBookings.length === 0 ? (
-              <div className="p-8 border border-[#262626] bg-[#111111] text-center space-y-2">
+              <div className="p-8 border border-[#262B34] bg-[#14161A] text-center space-y-2">
                 <Wrench size={24} className="mx-auto text-[#555555]" />
                 <p className="text-sm text-white font-semibold">No active vehicles assigned yet</p>
-                <p className="text-xs text-[#888888]">
+                <p className="text-xs text-[#8E96A4]">
                   You are logged in and eligible for {agent.vehicleSpecialty || '4-Wheeler'} jobs
-                  in <strong className="text-[#A3E635]">{agent.cityZone}</strong>. New allocations
+                  in <strong className="text-[#E5B85B]">{agent.cityZone}</strong>. New allocations
                   from the Admin Portal will appear here immediately.
                 </p>
               </div>
@@ -483,16 +563,16 @@ export function FieldAgentPortal({
                       onClick={() => setSelectedBookingId(b.id)}
                       className={`w-full text-left p-4 border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#A3E635] bg-[#13190E]'
-                          : 'border-[#262626] bg-[#111111] hover:border-[#444444]'
+                          ? 'border-[#E5B85B] bg-[#13190E]'
+                          : 'border-[#262B34] bg-[#14161A] hover:border-[#4A5263]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-tech text-xs text-[#FF7A00] font-bold">
+                          <span className="font-mono-tech text-xs text-[#F5A623] font-bold">
                             {b.id}
                           </span>
-                          <span className="px-1.5 py-0.5 text-[9px] font-mono-tech uppercase bg-[#1A1A1A] border border-[#2F2F2F] text-[#CCCCCC]">
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono-tech uppercase bg-[#1E222A] border border-[#323845] text-[#D1D6E0]">
                             {is2W ? '2-Wheeler' : '4-Wheeler'}
                           </span>
                         </div>
@@ -500,19 +580,19 @@ export function FieldAgentPortal({
                       </div>
 
                       <div className="flex items-center gap-3 mt-3">
-                        <div className="w-9 h-9 bg-[#1A1A1A] border border-[#2E2E2E] grid place-items-center text-[#A3E635] shrink-0">
+                        <div className="w-9 h-9 bg-[#1E222A] border border-[#313744] grid place-items-center text-[#E5B85B] shrink-0">
                           {is2W ? <Bike size={18} /> : <Car size={18} />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <strong className="block text-sm text-white truncate">{b.vehicle}</strong>
-                          <span className="block text-xs text-[#999999] truncate">
+                          <span className="block text-xs text-[#A1A7B3] truncate">
                             {b.customer_name} · {b.allocated_zone || detectZoneFromAddress(b.address)}
                           </span>
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-2.5 border-t border-[#222222] flex items-center justify-between text-[11px] font-mono-tech">
-                        <span className={b.mechanic_accepted ? 'text-[#A3E635]' : 'text-[#FACC15]'}>
+                      <div className="mt-3 pt-2.5 border-t border-[#22262E] flex items-center justify-between text-[11px] font-mono-tech">
+                        <span className={b.mechanic_accepted ? 'text-[#E5B85B]' : 'text-[#FACC15]'}>
                           {b.mechanic_accepted ? 'ACCEPTED BY YOU' : 'AWAITING YOUR ACCEPTANCE'}
                         </span>
                         <span className="text-white tabular-nums">{formatINR(total)}</span>
@@ -527,8 +607,8 @@ export function FieldAgentPortal({
           {/* RIGHT: Assigned Vehicle Details + Estimation Add/Remove ONLY */}
           <div className="lg:col-span-7 p-6 sm:p-8 space-y-6">
             {!activeMechanicBooking ? (
-              <div className="h-full min-h-[320px] border border-[#262626] bg-[#101010] grid place-items-center p-8 text-center">
-                <p className="text-xs text-[#888888]">
+              <div className="h-full min-h-[320px] border border-[#262B34] bg-[#14161A] grid place-items-center p-8 text-center">
+                <p className="text-xs text-[#8E96A4]">
                   Select an assigned vehicle from the left queue to inspect details and manage the
                   customer estimation.
                 </p>
@@ -543,16 +623,16 @@ export function FieldAgentPortal({
                 return (
                   <>
                     {/* Vehicle & Job Summary */}
-                    <div className="p-5 border border-[#262626] bg-[#111111] space-y-4">
+                    <div className="p-5 border border-[#262B34] bg-[#14161A] space-y-4">
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                          <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase">
+                          <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase">
                             ASSIGNED VEHICLE · {b.id} · {segment}
                           </span>
                           <h3 className="font-display text-2xl font-bold text-white mt-1">
                             {b.vehicle}
                           </h3>
-                          <p className="text-xs text-[#999999] mt-1">
+                          <p className="text-xs text-[#A1A7B3] mt-1">
                             Service Scope: <strong className="text-white">{b.service_type}</strong> ·{' '}
                             Slot: <strong className="text-white">{b.preferred_date} ({b.preferred_time})</strong>
                           </p>
@@ -562,9 +642,10 @@ export function FieldAgentPortal({
                           {!b.mechanic_accepted && (
                             <button
                               type="button"
-                              onClick={() => handleMechanicAccept(b)}
+                              disabled={actionBusy}
+                              onClick={() => void handleMechanicAccept(b)}
                               data-testid="mechanic-accept-booking-btn"
-                              className="px-4 py-2 bg-[#A3E635] hover:bg-[#93D12E] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                              className="px-4 py-2 bg-[#E5B85B] hover:bg-[#93D12E] disabled:opacity-60 text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <Check size={14} />
                               <span>Accept Booking</span>
@@ -573,11 +654,12 @@ export function FieldAgentPortal({
 
                           <button
                             type="button"
+                            disabled={actionBusy}
                             onClick={() =>
                               setCancelTargetId(cancelTargetId === b.id ? null : b.id)
                             }
                             data-testid="mechanic-cancel-booking-btn"
-                            className="px-3.5 py-2 bg-[#231010] hover:bg-[#331515] border border-[#521F1F] text-[#FCA5A5] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3.5 py-2 bg-[#231010] hover:bg-[#331515] disabled:opacity-60 border border-[#521F1F] text-[#FCA5A5] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <XCircle size={14} />
                             <span>Cancel Booking</span>
@@ -601,15 +683,16 @@ export function FieldAgentPortal({
                             />
                             <button
                               type="button"
-                              onClick={() => handleMechanicCancel(b)}
-                              className="px-4 py-2 bg-[#EF4444] hover:bg-[#DC2626] text-white text-xs font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
+                              disabled={actionBusy}
+                              onClick={() => void handleMechanicCancel(b)}
+                              className="px-4 py-2 bg-[#EF4444] hover:bg-[#DC2626] disabled:opacity-60 text-white text-xs font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
                             >
                               Confirm Cancel
                             </button>
                             <button
                               type="button"
                               onClick={() => setCancelTargetId(null)}
-                              className="px-3 py-2 border border-[#333333] text-xs text-[#CCCCCC] cursor-pointer whitespace-nowrap shrink-0"
+                              className="px-3 py-2 border border-[#363D4A] text-xs text-[#D1D6E0] cursor-pointer whitespace-nowrap shrink-0"
                             >
                               Keep
                             </button>
@@ -617,15 +700,15 @@ export function FieldAgentPortal({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#222222] text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#22262E] text-xs">
                         <div className="space-y-1">
-                          <span className="font-mono-tech text-[10px] text-[#777777] uppercase block">
+                          <span className="font-mono-tech text-[10px] text-[#7C8594] uppercase block">
                             CUSTOMER DETAILS
                           </span>
                           <p className="text-white font-semibold">{b.customer_name}</p>
                           <a
                             href={`tel:${b.phone.replace(/\s+/g, '')}`}
-                            className="inline-flex items-center gap-1.5 text-[#A3E635] hover:underline font-mono-tech"
+                            className="inline-flex items-center gap-1.5 text-[#E5B85B] hover:underline font-mono-tech"
                           >
                             <Phone size={12} />
                             <span>{b.phone}</span>
@@ -633,22 +716,22 @@ export function FieldAgentPortal({
                         </div>
 
                         <div className="space-y-1">
-                          <span className="font-mono-tech text-[10px] text-[#777777] uppercase block">
+                          <span className="font-mono-tech text-[10px] text-[#7C8594] uppercase block">
                             LOCATION &amp; ZONE
                           </span>
-                          <p className="text-[#CCCCCC] flex items-start gap-1.5">
-                            <MapPin size={13} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                          <p className="text-[#D1D6E0] flex items-start gap-1.5">
+                            <MapPin size={13} className="text-[#F5A623] shrink-0 mt-0.5" />
                             <span>{b.address}</span>
                           </p>
-                          <span className="font-mono-tech text-[10px] text-[#A3E635] block">
+                          <span className="font-mono-tech text-[10px] text-[#E5B85B] block">
                             Zone: {b.allocated_zone || detectZoneFromAddress(b.address)}
                           </span>
                         </div>
                       </div>
 
                       {b.problem_description && (
-                        <div className="p-3 bg-[#0C0C0C] border border-[#222222] text-xs text-[#CCCCCC]">
-                          <span className="font-mono-tech text-[10px] text-[#888888] uppercase block mb-1">
+                        <div className="p-3 bg-[#101216] border border-[#22262E] text-xs text-[#D1D6E0]">
+                          <span className="font-mono-tech text-[10px] text-[#8E96A4] uppercase block mb-1">
                             REPORTED ISSUE
                           </span>
                           {b.problem_description}
@@ -657,10 +740,10 @@ export function FieldAgentPortal({
                     </div>
 
                     {/* Customer Estimation Manager (STRICTLY ADD / REMOVE FIXED-PRICE CATALOG ITEMS) */}
-                    <div className="p-5 border border-[#262626] bg-[#111111] space-y-5">
+                    <div className="p-5 border border-[#262B34] bg-[#14161A] space-y-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase tracking-wider block">
+                          <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase tracking-wider block">
                             CUSTOMER ESTIMATION · ADD OR REMOVE ONLY
                           </span>
                           <h4 className="font-display text-xl font-semibold text-white mt-0.5 tabular-nums">
@@ -674,9 +757,9 @@ export function FieldAgentPortal({
                       </div>
 
                       {/* Current Line Items with Remove Button */}
-                      <div className="border border-[#262626] bg-[#0C0C0C] divide-y divide-[#1E1E1E]">
+                      <div className="border border-[#262B34] bg-[#101216] divide-y divide-[#21252E]">
                         {(b.cost_items || []).length === 0 ? (
-                          <div className="p-4 text-xs text-[#777777] text-center">
+                          <div className="p-4 text-xs text-[#7C8594] text-center">
                             No estimation items yet. Add services or spare parts from the locked
                             catalog below.
                           </div>
@@ -705,8 +788,9 @@ export function FieldAgentPortal({
                                 </strong>
                                 <button
                                   type="button"
-                                  onClick={() => handleRemoveEstimationItem(b, idx)}
-                                  className="px-2 py-1 border border-[#3A2020] bg-[#1A0D0D] hover:bg-[#2E1313] text-[#F87171] text-[10px] font-mono-tech uppercase inline-flex items-center gap-1 cursor-pointer"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleRemoveEstimationItem(b, idx)}
+                                  className="px-2 py-1 border border-[#3A2020] bg-[#1A0D0D] hover:bg-[#2E1313] disabled:opacity-60 text-[#F87171] text-[10px] font-mono-tech uppercase inline-flex items-center gap-1 cursor-pointer"
                                   title="Remove from estimation"
                                 >
                                   <Trash2 size={11} />
@@ -719,16 +803,16 @@ export function FieldAgentPortal({
                       </div>
 
                       {/* Read-Only Fixed-Price Catalog Picker */}
-                      <div className="space-y-3 pt-2 border-t border-[#222222]">
+                      <div className="space-y-3 pt-2 border-t border-[#22262E]">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="inline-flex border border-[#2B2B2B] bg-[#0C0C0C] p-0.5">
+                          <div className="inline-flex border border-[#2D323D] bg-[#101216] p-0.5">
                             <button
                               type="button"
                               onClick={() => setCatalogPickerTab('Services')}
                               className={`px-3 py-1.5 text-xs font-mono-tech uppercase cursor-pointer whitespace-nowrap shrink-0 ${
                                 catalogPickerTab === 'Services'
-                                  ? 'bg-[#A3E635] text-black font-bold'
-                                  : 'text-[#888888] hover:text-white'
+                                  ? 'bg-[#E5B85B] text-black font-bold'
+                                  : 'text-[#8E96A4] hover:text-white'
                               }`}
                             >
                               Services ({filteredCatalogServices.length})
@@ -738,8 +822,8 @@ export function FieldAgentPortal({
                               onClick={() => setCatalogPickerTab('Parts')}
                               className={`px-3 py-1.5 text-xs font-mono-tech uppercase cursor-pointer whitespace-nowrap shrink-0 ${
                                 catalogPickerTab === 'Parts'
-                                  ? 'bg-[#FF7A00] text-black font-bold'
-                                  : 'text-[#888888] hover:text-white'
+                                  ? 'bg-[#F5A623] text-black font-bold'
+                                  : 'text-[#8E96A4] hover:text-white'
                               }`}
                             >
                               Spare Parts ({filteredCatalogParts.length})
@@ -756,38 +840,39 @@ export function FieldAgentPortal({
                               value={catalogSearch}
                               onChange={(e) => setCatalogSearch(e.target.value)}
                               placeholder={`Filter ${catalogPickerTab.toLowerCase()}...`}
-                              className="w-full sm:w-56 bg-[#0A0A0A] border border-[#2B2B2B] pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-[#A3E635]"
+                              className="w-full sm:w-56 bg-[#0B0C0E] border border-[#2D323D] pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-[#E5B85B]"
                             />
                           </div>
                         </div>
 
-                        <div className="max-h-72 overflow-y-auto border border-[#242424] bg-[#0B0B0B] divide-y divide-[#1A1A1A]">
+                        <div className="max-h-72 overflow-y-auto border border-[#252932] bg-[#0B0B0B] divide-y divide-[#1E222A]">
                           {catalogPickerTab === 'Services'
                             ? filteredCatalogServices.map((srv) => {
                                 const price = getServicePriceForPath(srv, segment);
                                 return (
                                   <div
                                     key={srv.id}
-                                    className="p-3 flex items-center justify-between gap-3 hover:bg-[#121212]"
+                                    className="p-3 flex items-center justify-between gap-3 hover:bg-[#14161A]"
                                   >
                                     <div className="min-w-0">
                                       <strong className="block text-xs text-white truncate">
                                         {srv.name}
                                       </strong>
-                                      <span className="block text-[10px] font-mono-tech text-[#777777]">
+                                      <span className="block text-[10px] font-mono-tech text-[#7C8594]">
                                         {srv.category} · {srv.laborHours}h · Fixed Admin Rate
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">
-                                      <span className="font-mono-tech text-xs text-[#A3E635] tabular-nums">
+                                      <span className="font-mono-tech text-xs text-[#E5B85B] tabular-nums">
                                         {formatINR(price)}
                                       </span>
                                       <button
                                         type="button"
+                                        disabled={actionBusy}
                                         onClick={() =>
-                                          handleAddFixedCatalogItem(b, srv.name, price, 'Service')
+                                          void handleAddFixedCatalogItem(b, srv.name, price, 'Service')
                                         }
-                                        className="px-2.5 py-1 bg-[#18260E] hover:bg-[#A3E635] border border-[#304D1A] text-[#A3E635] hover:text-black text-[10px] font-mono-tech uppercase font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                        className="px-2.5 py-1 bg-[#18260E] hover:bg-[#E5B85B] disabled:opacity-60 border border-[#304D1A] text-[#E5B85B] hover:text-black text-[10px] font-mono-tech uppercase font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                                       >
                                         <Plus size={11} />
                                         <span>Add</span>
@@ -801,31 +886,32 @@ export function FieldAgentPortal({
                                 return (
                                   <div
                                     key={prt.id}
-                                    className="p-3 flex items-center justify-between gap-3 hover:bg-[#121212]"
+                                    className="p-3 flex items-center justify-between gap-3 hover:bg-[#14161A]"
                                   >
                                     <div className="min-w-0">
                                       <strong className="block text-xs text-white truncate">
                                         {prt.name}
                                       </strong>
-                                      <span className="block text-[10px] font-mono-tech text-[#777777]">
+                                      <span className="block text-[10px] font-mono-tech text-[#7C8594]">
                                         {prt.category} · {prt.partNumberPattern} · Fixed Admin Price
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">
-                                      <span className="font-mono-tech text-xs text-[#FF7A00] tabular-nums">
+                                      <span className="font-mono-tech text-xs text-[#F5A623] tabular-nums">
                                         {formatINR(price)}
                                       </span>
                                       <button
                                         type="button"
+                                        disabled={actionBusy}
                                         onClick={() =>
-                                          handleAddFixedCatalogItem(
+                                          void handleAddFixedCatalogItem(
                                             b,
                                             `${prt.name} [${prt.partNumberPattern}]`,
                                             price,
                                             'Parts'
                                           )
                                         }
-                                        className="px-2.5 py-1 bg-[#26170A] hover:bg-[#FF7A00] border border-[#4A2B0E] text-[#FF7A00] hover:text-black text-[10px] font-mono-tech uppercase font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                        className="px-2.5 py-1 bg-[#26170A] hover:bg-[#F5A623] disabled:opacity-60 border border-[#4A2B0E] text-[#F5A623] hover:text-black text-[10px] font-mono-tech uppercase font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                                       >
                                         <Plus size={11} />
                                         <span>Add</span>
@@ -850,7 +936,7 @@ export function FieldAgentPortal({
         <div className="p-6 sm:p-10 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider block">
+              <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase tracking-wider block">
                 SPARE PARTS DISPATCH · {agent.cityZone}
               </span>
               <h2 className="font-display text-2xl font-semibold text-white mt-1 tabular-nums">
@@ -860,11 +946,11 @@ export function FieldAgentPortal({
           </div>
 
           {myPendingOrders.length === 0 ? (
-            <div className="p-10 border border-[#262626] bg-[#111111] text-center space-y-2">
+            <div className="p-10 border border-[#262B34] bg-[#14161A] text-center space-y-2">
               <Package size={26} className="mx-auto text-[#555555]" />
               <p className="text-sm text-white font-semibold">No pending spare parts deliveries</p>
-              <p className="text-xs text-[#888888]">
-                You are online in <strong className="text-[#FF7A00]">{agent.cityZone}</strong>.
+              <p className="text-xs text-[#8E96A4]">
+                You are online in <strong className="text-[#F5A623]">{agent.cityZone}</strong>.
                 Orders allocated to you from the Admin Portal will show up here.
               </p>
             </div>
@@ -873,12 +959,12 @@ export function FieldAgentPortal({
               {myPendingOrders.map((order) => (
                 <div
                   key={order.id}
-                  className="border border-[#262626] bg-[#111111] p-5 space-y-4 flex flex-col justify-between"
+                  className="border border-[#262B34] bg-[#14161A] p-5 space-y-4 flex flex-col justify-between"
                 >
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <span className="font-mono-tech text-xs text-[#FF7A00] font-bold block">
+                        <span className="font-mono-tech text-xs text-[#F5A623] font-bold block">
                           {order.id} · {order.trackingNumber}
                         </span>
                         <h3 className="text-base font-bold text-white mt-1">
@@ -886,32 +972,32 @@ export function FieldAgentPortal({
                         </h3>
                         <a
                           href={`tel:${order.phone.replace(/\s+/g, '')}`}
-                          className="inline-flex items-center gap-1.5 text-xs text-[#A3E635] font-mono-tech mt-0.5 hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs text-[#E5B85B] font-mono-tech mt-0.5 hover:underline"
                         >
                           <Phone size={12} />
                           <span>{order.phone}</span>
                         </a>
                       </div>
-                      <span className="px-2.5 py-1 bg-[#24160A] border border-[#FF7A00]/40 text-[#FF7A00] font-mono-tech text-[10px] uppercase font-bold">
+                      <span className="px-2.5 py-1 bg-[#1F190E] border border-[#F5A623]/40 text-[#F5A623] font-mono-tech text-[10px] uppercase font-bold">
                         {order.status}
                       </span>
                     </div>
 
-                    <div className="p-3 bg-[#0C0C0C] border border-[#222222] text-xs space-y-1">
-                      <span className="font-mono-tech text-[10px] text-[#888888] uppercase block">
+                    <div className="p-3 bg-[#101216] border border-[#22262E] text-xs space-y-1">
+                      <span className="font-mono-tech text-[10px] text-[#8E96A4] uppercase block">
                         DELIVERY ADDRESS ({order.delivery_zone || detectZoneFromAddress(order.delivery_address)})
                       </span>
                       <p className="text-[#DDDDDD] flex items-start gap-1.5">
-                        <MapPin size={13} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                        <MapPin size={13} className="text-[#F5A623] shrink-0 mt-0.5" />
                         <span>{order.delivery_address}</span>
                       </p>
-                      <span className="text-[11px] font-mono-tech text-[#888888] block pt-1">
+                      <span className="text-[11px] font-mono-tech text-[#8E96A4] block pt-1">
                         ETA: <strong className="text-white">{order.estimatedDelivery}</strong> ·{' '}
-                        Payment: <strong className="text-[#A3E635]">{order.paymentStatus}</strong>
+                        Payment: <strong className="text-[#E5B85B]">{order.paymentStatus} · Cash on Delivery</strong>
                       </span>
                     </div>
 
-                    <div className="border border-[#222222] bg-[#0B0B0B] divide-y divide-[#1A1A1A]">
+                    <div className="border border-[#22262E] bg-[#0B0B0B] divide-y divide-[#1E222A]">
                       {order.items.map((item, idx) => (
                         <div
                           key={`${item.partId}-${idx}`}
@@ -920,14 +1006,14 @@ export function FieldAgentPortal({
                           <span className="text-[#DDDDDD] truncate pr-2">
                             {item.quantity}x {item.name}
                           </span>
-                          <span className="font-mono-tech text-[#AAAAAA] tabular-nums shrink-0">
+                          <span className="font-mono-tech text-[#B0B7C3] tabular-nums shrink-0">
                             {formatINR(item.totalPrice)}
                           </span>
                         </div>
                       ))}
-                      <div className="px-3 py-2 flex items-center justify-between text-xs bg-[#131313]">
-                        <span className="font-mono-tech text-[#888888] uppercase">Grand Total</span>
-                        <strong className="font-mono-tech text-[#A3E635] tabular-nums">
+                      <div className="px-3 py-2 flex items-center justify-between text-xs bg-[#15181E]">
+                        <span className="font-mono-tech text-[#8E96A4] uppercase">Grand Total</span>
+                        <strong className="font-mono-tech text-[#E5B85B] tabular-nums">
                           {formatINR(order.totalAmount)}
                         </strong>
                       </div>
@@ -935,12 +1021,13 @@ export function FieldAgentPortal({
                   </div>
 
                   {/* Delivery Progress & OTP Handover */}
-                  <div className="pt-4 border-t border-[#222222] space-y-3">
+                  <div className="pt-4 border-t border-[#22262E] space-y-3">
                     {order.status !== 'Out for Delivery' ? (
                       <button
                         type="button"
-                        onClick={() => handleMarkOutForDelivery(order)}
-                        className="w-full py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider cursor-pointer"
+                        disabled={actionBusy}
+                        onClick={() => void handleMarkOutForDelivery(order)}
+                        className="w-full py-2.5 bg-[#F5A623] hover:bg-[#E09619] disabled:opacity-60 text-black font-bold text-xs uppercase tracking-wider cursor-pointer"
                       >
                         Start Delivery (Mark Out for Delivery)
                       </button>
@@ -954,13 +1041,14 @@ export function FieldAgentPortal({
                             onChange={(e) =>
                               setOtpInputs((prev) => ({ ...prev, [order.id]: e.target.value }))
                             }
-                            placeholder={`Enter Customer Handover OTP${order.otpCode ? ` (${order.otpCode})` : ''}`}
-                            className="flex-1 bg-[#0A0A0A] border border-[#333333] px-3 py-2 text-xs text-white font-mono-tech outline-none focus:border-[#A3E635]"
+                            placeholder="Enter 4-digit Customer Handover OTP"
+                            className="flex-1 bg-[#0B0C0E] border border-[#363D4A] px-3 py-2 text-xs text-white font-mono-tech outline-none focus:border-[#E5B85B]"
                           />
                           <button
                             type="button"
-                            onClick={() => handleCompleteDelivery(order)}
-                            className="px-4 py-2 bg-[#A3E635] hover:bg-[#93D12E] text-black font-bold text-xs uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0"
+                            disabled={actionBusy}
+                            onClick={() => void handleCompleteDelivery(order)}
+                            className="px-4 py-2 bg-[#E5B85B] hover:bg-[#93D12E] disabled:opacity-60 text-black font-bold text-xs uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Confirm Delivered
                           </button>
@@ -988,7 +1076,7 @@ export function FieldAgentPortal({
         <div className="p-6 sm:p-10 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider block">
+              <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase tracking-wider block">
                 STRICTLY READ-ONLY AGENT RECORD
               </span>
               <h2 className="font-display text-2xl font-semibold text-white mt-1">
@@ -999,7 +1087,7 @@ export function FieldAgentPortal({
             </div>
 
             {isMechanic ? (
-              <div className="inline-flex border border-[#2B2B2B] bg-[#141414] p-0.5">
+              <div className="inline-flex border border-[#2D323D] bg-[#181B21] p-0.5">
                 {[
                   { id: 'ALL', label: `All (${myBookings.length})` },
                   {
@@ -1028,8 +1116,8 @@ export function FieldAgentPortal({
                     onClick={() => setMechanicRecordFilter(f.id as any)}
                     className={`px-3 py-1.5 text-xs font-mono-tech cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                       mechanicRecordFilter === f.id
-                        ? 'bg-[#A3E635] text-black font-bold'
-                        : 'text-[#888888] hover:text-white'
+                        ? 'bg-[#E5B85B] text-black font-bold'
+                        : 'text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {f.label}
@@ -1037,7 +1125,7 @@ export function FieldAgentPortal({
                 ))}
               </div>
             ) : (
-              <div className="inline-flex border border-[#2B2B2B] bg-[#141414] p-0.5">
+              <div className="inline-flex border border-[#2D323D] bg-[#181B21] p-0.5">
                 {[
                   { id: 'ALL', label: `All Allocated (${myPartOrders.length})` },
                   {
@@ -1055,8 +1143,8 @@ export function FieldAgentPortal({
                     onClick={() => setDeliveryRecordFilter(f.id as any)}
                     className={`px-3 py-1.5 text-xs font-mono-tech cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                       deliveryRecordFilter === f.id
-                        ? 'bg-[#FF7A00] text-black font-bold'
-                        : 'text-[#888888] hover:text-white'
+                        ? 'bg-[#F5A623] text-black font-bold'
+                        : 'text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {f.label}
@@ -1066,8 +1154,8 @@ export function FieldAgentPortal({
             )}
           </div>
 
-          <div className="p-3 border border-[#262626] bg-[#111111] text-[11px] font-mono-tech text-[#999999] flex items-center gap-2">
-            <Lock size={13} className="text-[#FF7A00] shrink-0" />
+          <div className="p-3 border border-[#262B34] bg-[#14161A] text-[11px] font-mono-tech text-[#A1A7B3] flex items-center gap-2">
+            <Lock size={13} className="text-[#F5A623] shrink-0" />
             <span>
               Records are read-only and scoped exclusively to {agent.name} ({agent.staffId}). No
               modifications are permitted in this view.
@@ -1075,9 +1163,9 @@ export function FieldAgentPortal({
           </div>
 
           {isMechanic ? (
-            <div className="border border-[#262626] bg-[#111111] overflow-x-auto">
+            <div className="border border-[#262B34] bg-[#14161A] overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#262626] bg-[#0D0D0D] font-mono-tech text-[10px] uppercase text-[#888888]">
+                <thead className="border-b border-[#262B34] bg-[#101216] font-mono-tech text-[10px] uppercase text-[#8E96A4]">
                   <tr>
                     <th className="px-4 py-3">Booking ID</th>
                     <th className="px-4 py-3">Vehicle</th>
@@ -1087,10 +1175,10 @@ export function FieldAgentPortal({
                     <th className="px-4 py-3 text-right">Estimate</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E1E1E]">
+                <tbody className="divide-y divide-[#21252E]">
                   {myFilteredMechanicRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-[#777777]">
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#7C8594]">
                         No bookings found in this category.
                       </td>
                     </tr>
@@ -1098,20 +1186,20 @@ export function FieldAgentPortal({
                     myFilteredMechanicRecords.map((b) => {
                       const total = (b.cost_items || []).reduce((s, i) => s + Number(i.amount), 0);
                       return (
-                        <tr key={b.id} className="hover:bg-[#151515]">
-                          <td className="px-4 py-3 font-mono-tech text-[#FF7A00] font-semibold">
+                        <tr key={b.id} className="hover:bg-[#191C22]">
+                          <td className="px-4 py-3 font-mono-tech text-[#F5A623] font-semibold">
                             {b.id}
                           </td>
                           <td className="px-4 py-3 text-white font-medium">{b.vehicle}</td>
-                          <td className="px-4 py-3 text-[#CCCCCC]">
+                          <td className="px-4 py-3 text-[#D1D6E0]">
                             <div>{b.customer_name}</div>
-                            <div className="text-[10px] font-mono-tech text-[#777777]">
+                            <div className="text-[10px] font-mono-tech text-[#7C8594]">
                               {b.allocated_zone || detectZoneFromAddress(b.address)}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-[#AAAAAA]">
+                          <td className="px-4 py-3 text-[#B0B7C3]">
                             <div>{b.preferred_date}</div>
-                            <div className="text-[10px] text-[#777777]">{b.service_type}</div>
+                            <div className="text-[10px] text-[#7C8594]">{b.service_type}</div>
                           </td>
                           <td className="px-4 py-3">
                             <StatusIndicator status={b.status} />
@@ -1121,7 +1209,7 @@ export function FieldAgentPortal({
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono-tech text-[#A3E635] tabular-nums">
+                          <td className="px-4 py-3 text-right font-mono-tech text-[#E5B85B] tabular-nums">
                             {formatINR(total)}
                           </td>
                         </tr>
@@ -1132,9 +1220,9 @@ export function FieldAgentPortal({
               </table>
             </div>
           ) : (
-            <div className="border border-[#262626] bg-[#111111] overflow-x-auto">
+            <div className="border border-[#262B34] bg-[#14161A] overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#262626] bg-[#0D0D0D] font-mono-tech text-[10px] uppercase text-[#888888]">
+                <thead className="border-b border-[#262B34] bg-[#101216] font-mono-tech text-[10px] uppercase text-[#8E96A4]">
                   <tr>
                     <th className="px-4 py-3">Order ID</th>
                     <th className="px-4 py-3">Customer &amp; Delivery Zone</th>
@@ -1143,42 +1231,42 @@ export function FieldAgentPortal({
                     <th className="px-4 py-3 text-right">Order Value</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E1E1E]">
+                <tbody className="divide-y divide-[#21252E]">
                   {myFilteredDeliveryRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-[#777777]">
+                      <td colSpan={5} className="px-4 py-8 text-center text-[#7C8594]">
                         No spare parts delivery records in this category.
                       </td>
                     </tr>
                   ) : (
                     myFilteredDeliveryRecords.map((o) => (
-                      <tr key={o.id} className="hover:bg-[#151515]">
-                        <td className="px-4 py-3 font-mono-tech text-[#FF7A00] font-semibold">
+                      <tr key={o.id} className="hover:bg-[#191C22]">
+                        <td className="px-4 py-3 font-mono-tech text-[#F5A623] font-semibold">
                           <div>{o.id}</div>
-                          <div className="text-[10px] text-[#777777]">{o.trackingNumber}</div>
+                          <div className="text-[10px] text-[#7C8594]">{o.trackingNumber}</div>
                         </td>
-                        <td className="px-4 py-3 text-[#CCCCCC]">
+                        <td className="px-4 py-3 text-[#D1D6E0]">
                           <div className="text-white font-medium">{o.customer_name}</div>
-                          <div className="text-[10px] text-[#888888]">
+                          <div className="text-[10px] text-[#8E96A4]">
                             {o.delivery_zone || detectZoneFromAddress(o.delivery_address)} ·{' '}
                             {o.delivery_address}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-[#AAAAAA] tabular-nums">
+                        <td className="px-4 py-3 text-[#B0B7C3] tabular-nums">
                           {o.items.length} part(s)
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`px-2 py-0.5 font-mono-tech text-[10px] uppercase border ${
                               o.status === 'Delivered'
-                                ? 'bg-[#121B0A] text-[#A3E635] border-[#273B17]'
-                                : 'bg-[#24160A] text-[#FF7A00] border-[#4A2B0E]'
+                                ? 'bg-[#1A1710] text-[#E5B85B] border-[#47391E]'
+                                : 'bg-[#1F190E] text-[#F5A623] border-[#4A2B0E]'
                             }`}
                           >
                             {o.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono-tech text-[#A3E635] tabular-nums">
+                        <td className="px-4 py-3 text-right font-mono-tech text-[#E5B85B] tabular-nums">
                           {formatINR(o.totalAmount)}
                         </td>
                       </tr>
@@ -1198,69 +1286,69 @@ export function FieldAgentPortal({
         <div className="p-6 sm:p-10 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Agent Profile Card */}
-            <div className="p-6 border border-[#262626] bg-[#111111] space-y-4">
+            <div className="p-6 border border-[#262B34] bg-[#14161A] space-y-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase tracking-wider">
+                <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase tracking-wider">
                   MY PORTAL PROFILE (READ-ONLY)
                 </span>
-                <Lock size={13} className="text-[#777777]" />
+                <Lock size={13} className="text-[#7C8594]" />
               </div>
 
               <div className="space-y-2.5 text-xs">
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Full Name</span>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Full Name</span>
                   <strong className="text-white">{agent.name}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Staff Badge ID</span>
-                  <strong className="font-mono-tech text-[#A3E635]">{agent.staffId}</strong>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Staff Badge ID</span>
+                  <strong className="font-mono-tech text-[#E5B85B]">{agent.staffId}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Login ID</span>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Login ID</span>
                   <strong className="font-mono-tech text-white">{agent.loginId}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Classification</span>
-                  <strong className="text-[#FF7A00]">
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Classification</span>
+                  <strong className="text-[#F5A623]">
                     {isMechanic ? 'Type 1 · Mechanic' : 'Type 2 · Delivery Agent'}
                   </strong>
                 </div>
                 {isMechanic && (
-                  <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                    <span className="text-[#888888]">Vehicle Class</span>
+                  <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                    <span className="text-[#8E96A4]">Vehicle Class</span>
                     <strong className="text-white">{agent.vehicleSpecialty || '4-Wheeler'}</strong>
                   </div>
                 )}
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Allocated City Zone</span>
-                  <strong className="text-[#A3E635]">{agent.cityZone}</strong>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Allocated City Zone</span>
+                  <strong className="text-[#E5B85B]">{agent.cityZone}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Unit / Bay</span>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Unit / Bay</span>
                   <strong className="text-white">{agent.bayUnit}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-[#1E1E1E]">
-                  <span className="text-[#888888]">Phone</span>
+                <div className="flex justify-between py-1.5 border-b border-[#21252E]">
+                  <span className="text-[#8E96A4]">Phone</span>
                   <strong className="font-mono-tech text-white">{agent.phone}</strong>
                 </div>
                 <div className="flex justify-between py-1.5">
-                  <span className="text-[#888888]">Per-Job Payout Rate</span>
-                  <strong className="font-mono-tech text-[#A3E635] tabular-nums">
+                  <span className="text-[#8E96A4]">Per-Job Payout Rate</span>
+                  <strong className="font-mono-tech text-[#E5B85B] tabular-nums">
                     {formatINR(agent.payoutRate)}
                   </strong>
                 </div>
               </div>
 
               {isMechanic && agent.specializations.length > 0 && (
-                <div className="pt-2 border-t border-[#222222]">
-                  <span className="font-mono-tech text-[10px] text-[#888888] uppercase block mb-2">
+                <div className="pt-2 border-t border-[#22262E]">
+                  <span className="font-mono-tech text-[10px] text-[#8E96A4] uppercase block mb-2">
                     SPECIALIST SKILLS
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {agent.specializations.map((sp) => (
                       <span
                         key={sp}
-                        className="px-2 py-0.5 text-[10px] font-mono-tech bg-[#182210] border border-[#2D441A] text-[#A3E635]"
+                        className="px-2 py-0.5 text-[10px] font-mono-tech bg-[#182210] border border-[#2D441A] text-[#E5B85B]"
                       >
                         {sp}
                       </span>
@@ -1271,34 +1359,34 @@ export function FieldAgentPortal({
             </div>
 
             {/* My Attendance History (Read-Only) */}
-            <div className="p-6 border border-[#262626] bg-[#111111] space-y-4">
+            <div className="p-6 border border-[#262B34] bg-[#14161A] space-y-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider">
+                <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase tracking-wider">
                   MY ATTENDANCE LOG ({attendance.length})
                 </span>
-                <Clock size={14} className="text-[#FF7A00]" />
+                <Clock size={14} className="text-[#F5A623]" />
               </div>
 
               <div className="space-y-2.5 max-h-80 overflow-y-auto">
                 {attendance.length === 0 ? (
-                  <p className="text-xs text-[#777777]">No attendance records logged yet.</p>
+                  <p className="text-xs text-[#7C8594]">No attendance records logged yet.</p>
                 ) : (
                   attendance.map((rec) => (
                     <div
                       key={rec.id}
-                      className="p-3 border border-[#222222] bg-[#0B0B0B] text-xs space-y-1"
+                      className="p-3 border border-[#22262E] bg-[#0B0B0B] text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between">
                         <strong className="font-mono-tech text-white">{rec.date}</strong>
-                        <span className="px-2 py-0.5 text-[10px] font-mono-tech uppercase bg-[#121B0A] text-[#A3E635] border border-[#273B17]">
+                        <span className="px-2 py-0.5 text-[10px] font-mono-tech uppercase bg-[#1A1710] text-[#E5B85B] border border-[#47391E]">
                           {rec.status}
                         </span>
                       </div>
-                      <div className="text-[11px] font-mono-tech text-[#888888] tabular-nums">
+                      <div className="text-[11px] font-mono-tech text-[#8E96A4] tabular-nums">
                         In: {rec.checkInTime}
                         {rec.checkOutTime ? ` · Out: ${rec.checkOutTime}` : ' · Active shift'}
                       </div>
-                      {rec.notes && <p className="text-[11px] text-[#777777]">{rec.notes}</p>}
+                      {rec.notes && <p className="text-[11px] text-[#7C8594]">{rec.notes}</p>}
                     </div>
                   ))
                 )}
@@ -1306,30 +1394,30 @@ export function FieldAgentPortal({
             </div>
 
             {/* My Payout Ledger (Read-Only) */}
-            <div className="p-6 border border-[#262626] bg-[#111111] space-y-4">
+            <div className="p-6 border border-[#262B34] bg-[#14161A] space-y-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase tracking-wider">
+                <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase tracking-wider">
                   MY PAYOUTS ({formatINR(totalPayoutsReceived)})
                 </span>
-                <CreditCard size={14} className="text-[#A3E635]" />
+                <CreditCard size={14} className="text-[#E5B85B]" />
               </div>
 
               <div className="space-y-2.5 max-h-80 overflow-y-auto">
                 {payouts.length === 0 ? (
-                  <p className="text-xs text-[#777777]">No payout settlements recorded yet.</p>
+                  <p className="text-xs text-[#7C8594]">No payout settlements recorded yet.</p>
                 ) : (
                   payouts.map((pay) => (
                     <div
                       key={pay.id}
-                      className="p-3 border border-[#222222] bg-[#0B0B0B] text-xs space-y-1"
+                      className="p-3 border border-[#22262E] bg-[#0B0B0B] text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between">
                         <strong className="text-white">{pay.periodLabel}</strong>
-                        <strong className="font-mono-tech text-[#A3E635] tabular-nums">
+                        <strong className="font-mono-tech text-[#E5B85B] tabular-nums">
                           {formatINR(pay.amount)}
                         </strong>
                       </div>
-                      <div className="text-[11px] font-mono-tech text-[#888888] tabular-nums">
+                      <div className="text-[11px] font-mono-tech text-[#8E96A4] tabular-nums">
                         {pay.jobsCount} job(s) · {pay.paymentMethod} · Ref: {pay.referenceId}
                       </div>
                       <div className="text-[10px] text-[#666666]">{pay.paidAt}</div>

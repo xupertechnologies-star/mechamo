@@ -1,53 +1,66 @@
 /**
- * Mechapro Security Audit & Hardening Automated Test Suite
+ * Mechamo Security Audit & Hardening Automated Test Suite
  *
- * Verifies:
- * 1. Unauthenticated users cannot access or mutate private bookings.
- * 2. Customer A cannot access or tamper with Customer B's booking.
- * 3. Agents cannot access jobs assigned to other agents.
- * 4. Customers cannot self-assign agents, manipulate cost items, or escalate roles.
- * 5. Unauthorized users cannot modify the service and spare parts catalogs.
- * 6. Invalid booking schemas and illegal lifecycle status values are rejected.
- * 7. Legitimate customer, agent, and administrator workflows succeed.
- * 8. Demo/arbitrary credentials cannot bypass authentication.
+ * Mirrors the hardened firestore.rules RBAC & schema invariants:
+ * 1. Global default deny for unauthenticated users.
+ * 2. Customer tenant isolation & zero self-elevation.
+ * 3. DB-backed staff roles (admin / mechanic / delivery) with active flag enforcement.
+ * 4. Suspended staff accounts denied access.
+ * 5. Terminal state locks on Completed/Cancelled bookings and Delivered/Cancelled orders.
+ * 6. Spare parts orders, attendance, payouts, and catalog RBAC.
+ * 7. Schema validation: required fields, email format, shadow fields, oversized IDs, status enum.
+ * 8. Legitimate customer, mechanic, delivery, and admin workflows succeed.
  */
 
-import {
-  Booking,
-  BookingStatus,
-  CostItem,
-} from '../src/data/seedData';
+import { Booking, BookingStatus, PartDeliveryOrder } from '../src/data/seedData';
 
-// Simulated Security Rules Engine replicating firestore.rules logic
+type StaffRoleEntry = { role: 'admin' | 'mechanic' | 'delivery' | 'agent'; active: boolean };
+type StaffRolesMap = Record<string, StaffRoleEntry>;
+type AuthCtx = { uid: string } | null;
+
+const VALID_ID = /^[a-zA-Z0-9_-]{1,128}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 class SecurityRulesEngine {
-  // Evaluates /bookings/{bookingId} get/list permission
-  static canReadBooking(
-    auth: { uid: string; role?: string } | null,
-    resource: { customer_id?: string; assigned_agent_id?: string },
-    staffRoles: Record<string, { role: string }> = {}
-  ): boolean {
-    if (!auth) return false; // Default Deny for unauthenticated
-    const isStaff =
-      ['admin', 'agent', 'staff'].includes(auth.role || '') ||
-      staffRoles[auth.uid]?.role === 'agent' ||
-      staffRoles[auth.uid]?.role === 'admin';
+  private static isActiveStaff(auth: AuthCtx, staffRoles: StaffRolesMap): StaffRoleEntry | null {
+    if (!auth) return null;
+    const entry = staffRoles[auth.uid];
+    if (!entry || entry.active !== true) return null;
+    return entry;
+  }
 
-    if (isStaff) return true;
-    if (resource.customer_id && resource.customer_id === auth.uid) return true;
-    if (resource.assigned_agent_id && resource.assigned_agent_id === auth.uid) return true;
+  static isAdmin(auth: AuthCtx, staffRoles: StaffRolesMap): boolean {
+    return this.isActiveStaff(auth, staffRoles)?.role === 'admin';
+  }
+
+  static isMechanic(auth: AuthCtx, staffRoles: StaffRolesMap): boolean {
+    const role = this.isActiveStaff(auth, staffRoles)?.role;
+    return role === 'mechanic' || role === 'agent';
+  }
+
+  static isDelivery(auth: AuthCtx, staffRoles: StaffRolesMap): boolean {
+    return this.isActiveStaff(auth, staffRoles)?.role === 'delivery';
+  }
+
+  static canReadBooking(
+    auth: AuthCtx,
+    doc: { customer_id?: string; assigned_agent_id?: string },
+    staffRoles: StaffRolesMap = {}
+  ): boolean {
+    if (!auth) return false;
+    if (this.isAdmin(auth, staffRoles)) return true;
+    if (doc.customer_id && doc.customer_id === auth.uid) return true;
+    if (this.isMechanic(auth, staffRoles) && doc.assigned_agent_id === auth.uid) return true;
     return false;
   }
 
-  // Evaluates /bookings/{bookingId} create permission
   static canCreateBooking(
-    auth: { uid: string; role?: string } | null,
-    incoming: Partial<Booking>,
-    staffRoles: Record<string, { role: string }> = {}
+    auth: AuthCtx,
+    incoming: Partial<Booking> & Record<string, unknown>,
+    staffRoles: StaffRolesMap = {}
   ): { allowed: boolean; reason?: string } {
     if (!auth) return { allowed: false, reason: 'Unauthenticated' };
-
-    // Schema Validation
-    if (!incoming.id || typeof incoming.id !== 'string' || incoming.id.length > 64) {
+    if (!incoming.id || !VALID_ID.test(incoming.id) || incoming.id.length > 64) {
       return { allowed: false, reason: 'Invalid booking ID' };
     }
     if (!incoming.customer_name || incoming.customer_name.length > 120) {
@@ -59,7 +72,6 @@ class SecurityRulesEngine {
     if (!incoming.vehicle || incoming.vehicle.length > 200) {
       return { allowed: false, reason: 'Invalid vehicle' };
     }
-
     const validStatuses: BookingStatus[] = [
       'Requested',
       'Inspection booked',
@@ -67,140 +79,280 @@ class SecurityRulesEngine {
       'In progress',
       'Ready for delivery',
       'Completed',
+      'Cancelled',
     ];
-    if (!incoming.status || !validStatuses.includes(incoming.status as BookingStatus)) {
+    if (!incoming.status || !validStatuses.includes(incoming.status)) {
       return { allowed: false, reason: 'Illegal lifecycle status' };
     }
-
-    const isStaff =
-      ['admin', 'agent', 'staff'].includes(auth.role || '') ||
-      staffRoles[auth.uid]?.role === 'agent' ||
-      staffRoles[auth.uid]?.role === 'admin';
-
-    if (isStaff) {
-      return { allowed: true };
+    if ('isAdmin' in incoming || 'role' in incoming) {
+      return { allowed: false, reason: 'Unexpected shadow field' };
     }
 
-    // Customer constraints
+    if (this.isAdmin(auth, staffRoles)) return { allowed: true };
+
     if (incoming.customer_id !== auth.uid) {
-      return { allowed: false, reason: 'Cannot create booking on behalf of another user' };
+      return { allowed: false, reason: 'Cannot create booking for another user' };
     }
     if (incoming.status !== 'Requested') {
-      return { allowed: false, reason: 'Customers can only submit bookings in Requested status' };
+      return { allowed: false, reason: 'Customers can only submit Requested bookings' };
     }
-    if (incoming.customer_approved !== false) {
-      return { allowed: false, reason: 'Customer cannot pre-approve estimate upon creation' };
+    if (incoming.customer_approved === true) {
+      return { allowed: false, reason: 'Customer cannot pre-approve estimate' };
+    }
+    if (incoming.payment_method && incoming.payment_method !== 'CashOnDelivery') {
+      return { allowed: false, reason: 'Only CashOnDelivery is allowed' };
     }
     if (incoming.payment_status && incoming.payment_status !== 'Pending') {
-      return { allowed: false, reason: 'Payment status must be Pending initially' };
+      return { allowed: false, reason: 'Payment status must start Pending' };
     }
-
     return { allowed: true };
   }
 
-  // Evaluates /bookings/{bookingId} update permission
   static canUpdateBooking(
-    auth: { uid: string; role?: string } | null,
+    auth: AuthCtx,
     existing: Booking,
     incoming: Booking,
-    staffRoles: Record<string, { role: string }> = {}
+    staffRoles: StaffRolesMap = {}
   ): { allowed: boolean; reason?: string } {
     if (!auth) return { allowed: false, reason: 'Unauthenticated' };
-
-    // Immutability checks
-    if (incoming.id !== existing.id) {
-      return { allowed: false, reason: 'Document ID is immutable' };
-    }
-    if (incoming.customer_id !== existing.customer_id) {
-      return { allowed: false, reason: 'customer_id is immutable' };
+    if (incoming.id !== existing.id || incoming.customer_id !== existing.customer_id) {
+      return { allowed: false, reason: 'Immutable identifiers modified' };
     }
 
-    const isStaff =
-      ['admin', 'agent', 'staff'].includes(auth.role || '') ||
-      staffRoles[auth.uid]?.role === 'agent' ||
-      staffRoles[auth.uid]?.role === 'admin';
+    if (this.isAdmin(auth, staffRoles)) return { allowed: true };
 
-    // 1. Staff or Assigned Agent
-    if (isStaff || (existing.assigned_agent_id && existing.assigned_agent_id === auth.uid)) {
-      return { allowed: true };
+    if (existing.status === 'Completed' || existing.status === 'Cancelled') {
+      return { allowed: false, reason: 'Terminal state locked for non-admin users' };
     }
 
-    // 2. Customer
+    const changedKeys = (Object.keys(incoming) as (keyof Booking)[]).filter(
+      (k) => JSON.stringify(incoming[k]) !== JSON.stringify(existing[k])
+    );
+
+    if (this.isMechanic(auth, staffRoles) && existing.assigned_agent_id === auth.uid) {
+      if (incoming.assigned_agent_id !== existing.assigned_agent_id) {
+        return { allowed: false, reason: 'Mechanic cannot reassign job' };
+      }
+      if (
+        changedKeys.every((k) => ['mechanic_accepted', 'status', 'updatedAt'].includes(k)) &&
+        incoming.mechanic_accepted === true &&
+        (incoming.status === 'Inspection booked' || incoming.status === existing.status)
+      ) {
+        return { allowed: true };
+      }
+      if (changedKeys.every((k) => ['cost_items', 'updatedAt'].includes(k))) {
+        return { allowed: true };
+      }
+      if (
+        changedKeys.every((k) =>
+          ['status', 'mechanic_accepted', 'cancelled_by', 'cancellation_reason', 'updatedAt'].includes(k)
+        ) &&
+        incoming.status === 'Cancelled'
+      ) {
+        return { allowed: true };
+      }
+      return { allowed: false, reason: 'Mechanic attempted disallowed booking mutation' };
+    }
+
     if (existing.customer_id === auth.uid) {
-      // Customer cannot reassign agent or bay
-      if (incoming.assigned_agent !== existing.assigned_agent || incoming.assigned_agent_id !== existing.assigned_agent_id) {
-        return { allowed: false, reason: 'Customer cannot reassign field agent' };
-      }
-      if (incoming.bay_unit !== existing.bay_unit) {
-        return { allowed: false, reason: 'Customer cannot reassign service bay' };
-      }
-      // Customer cannot alter quoted prices / cost_items
-      if (JSON.stringify(incoming.cost_items) !== JSON.stringify(existing.cost_items)) {
-        return { allowed: false, reason: 'Customer cannot modify quoted cost items or pricing' };
-      }
-
-      // Permitted Customer Operations:
-      // Approval: when status is 'Estimate shared'
-      if (existing.status === 'Estimate shared' && incoming.customer_approved === true) {
+      if (
+        existing.status === 'Estimate shared' &&
+        incoming.customer_approved === true &&
+        changedKeys.every((k) => ['customer_approved', 'updatedAt'].includes(k))
+      ) {
         return { allowed: true };
       }
-      // Cancellation: prior to completion
-      if (incoming.status === 'Cancelled' && existing.status !== 'Completed') {
+      if (
+        incoming.status === 'Cancelled' &&
+        changedKeys.every((k) =>
+          ['status', 'cancellation_reason', 'cancelled_by', 'updatedAt'].includes(k)
+        )
+      ) {
         return { allowed: true };
       }
-      // Payment settlement
-      if (incoming.payment_status === 'Paid') {
-        return { allowed: true };
-      }
-
-      return { allowed: false, reason: 'Customer not authorized for requested state change' };
+      return { allowed: false, reason: 'Customer attempted disallowed booking mutation' };
     }
 
     return { allowed: false, reason: 'Unauthorized booking update' };
   }
 
-  // Evaluates /catalog_* write permissions
-  static canWriteCatalog(
-    auth: { uid: string; role?: string } | null,
-    staffRoles: Record<string, { role: string }> = {}
+  static canCreateUserProfile(
+    auth: AuthCtx,
+    targetUid: string,
+    incoming: { id: string; name: string; email: string; role: string },
+    staffRoles: StaffRolesMap = {}
+  ): { allowed: boolean; reason?: string } {
+    if (!auth) return { allowed: false, reason: 'Unauthenticated' };
+    if (!VALID_ID.test(targetUid) || incoming.id !== targetUid) {
+      return { allowed: false, reason: 'Invalid or mismatched UID' };
+    }
+    if (!EMAIL_RE.test(incoming.email)) {
+      return { allowed: false, reason: 'Invalid email format' };
+    }
+    if (this.isAdmin(auth, staffRoles)) return { allowed: true };
+    if (auth.uid === targetUid && incoming.role === 'customer') return { allowed: true };
+    return { allowed: false, reason: 'Self-elevation or cross-user creation denied' };
+  }
+
+  static canWriteStaffRole(auth: AuthCtx, staffRoles: StaffRolesMap = {}): boolean {
+    return this.isAdmin(auth, staffRoles);
+  }
+
+  static canWriteCatalog(auth: AuthCtx, staffRoles: StaffRolesMap = {}): boolean {
+    return this.isAdmin(auth, staffRoles);
+  }
+
+  static canUpdatePartOrder(
+    auth: AuthCtx,
+    existing: PartDeliveryOrder,
+    incoming: PartDeliveryOrder,
+    staffRoles: StaffRolesMap = {}
+  ): { allowed: boolean; reason?: string } {
+    if (!auth) return { allowed: false, reason: 'Unauthenticated' };
+    if (this.isAdmin(auth, staffRoles)) return { allowed: true };
+    if (existing.status === 'Delivered' || existing.status === 'Cancelled') {
+      return { allowed: false, reason: 'Delivered/Cancelled order is terminal' };
+    }
+    if (this.isDelivery(auth, staffRoles) && existing.assigned_agent_id === auth.uid) {
+      const changedKeys = (Object.keys(incoming) as (keyof PartDeliveryOrder)[]).filter(
+        (k) => JSON.stringify(incoming[k]) !== JSON.stringify(existing[k])
+      );
+      if (
+        (incoming.status === 'Out for Delivery' || incoming.status === 'Delivered') &&
+        changedKeys.every((k) => ['status', 'currentStepIndex', 'updatedAt'].includes(k))
+      ) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: 'Unauthorized part order update' };
+  }
+
+  static canWriteWorkforceRecords(auth: AuthCtx, staffRoles: StaffRolesMap = {}): boolean {
+    return this.isAdmin(auth, staffRoles);
+  }
+
+  static canUpdateStaffSelf(
+    auth: AuthCtx,
+    targetUid: string,
+    changedKeys: string[],
+    staffRoles: StaffRolesMap = {}
   ): boolean {
     if (!auth) return false;
-    return (
-      ['admin', 'agent', 'staff'].includes(auth.role || '') ||
-      staffRoles[auth.uid]?.role === 'agent' ||
-      staffRoles[auth.uid]?.role === 'admin'
+    if (this.isAdmin(auth, staffRoles)) return true;
+    const active = this.isActiveStaff(auth, staffRoles);
+    if (!active || auth.uid !== targetUid) return false;
+    return changedKeys.every((k) =>
+      ['isLoggedIn', 'dutyStatus', 'lastLoginAt', 'lastLogoutAt'].includes(k)
     );
   }
 
-  // Evaluates /users/{userId} role escalation
-  static canCreateOrUpdateUser(
-    auth: { uid: string; role?: string } | null,
-    targetUserId: string,
-    existingRole: string | undefined,
-    incomingRole: string
-  ): { allowed: boolean; reason?: string } {
-    if (!auth) return { allowed: false, reason: 'Unauthenticated' };
-    const isAdmin = auth.role === 'admin';
+  static canCreateAttendance(
+    auth: AuthCtx,
+    incoming: { agentId: string; status: string },
+    staffRoles: StaffRolesMap = {}
+  ): boolean {
+    if (!auth) return false;
+    if (this.isAdmin(auth, staffRoles)) return true;
+    const active = this.isActiveStaff(auth, staffRoles);
+    return Boolean(active && incoming.agentId === auth.uid && incoming.status === 'Present');
+  }
 
-    if (isAdmin) return { allowed: true };
+  static canCreatePartOrder(
+    auth: AuthCtx,
+    incoming: Partial<PartDeliveryOrder> & Record<string, unknown>,
+    staffRoles: StaffRolesMap = {}
+  ): boolean {
+    if (!auth) return false;
+    if ('otpCode' in incoming && incoming.otpCode !== undefined) return false;
+    if (incoming.paymentMethod && incoming.paymentMethod !== 'Cash on Delivery') return false;
+    if (incoming.paymentStatus && incoming.paymentStatus !== 'Pending') return false;
+    if (this.isAdmin(auth, staffRoles)) return true;
+    if (incoming.customer_id !== auth.uid) return false;
+    if (incoming.status !== 'Order Placed') return false;
+    if (incoming.assigned_agent_id && incoming.assigned_agent_id !== '') return false;
+    return true;
+  }
 
-    if (auth.uid === targetUserId) {
-      if (!existingRole && incomingRole !== 'customer') {
-        return { allowed: false, reason: 'Cannot self-register with privileged role' };
-      }
-      if (existingRole && incomingRole !== existingRole) {
-        return { allowed: false, reason: 'Privilege escalation denied: cannot elevate role' };
-      }
-      return { allowed: true };
-    }
+  static canReadOrderOtp(auth: AuthCtx, existing: { customer_id: string }): boolean {
+    return Boolean(auth && existing.customer_id === auth.uid);
+  }
 
-    return { allowed: false, reason: 'Cannot modify other user profiles' };
+  static canListOrderOtps(): boolean {
+    return false;
+  }
+
+  static canCreateOrderOtp(
+    auth: AuthCtx,
+    orderId: string,
+    incoming: { id: string; orderId: string; customer_id: string; otpCode: string }
+  ): boolean {
+    return Boolean(
+      auth &&
+        VALID_ID.test(orderId) &&
+        incoming.id === orderId &&
+        incoming.orderId === orderId &&
+        incoming.customer_id === auth.uid &&
+        /^[0-9]{4,6}$/.test(incoming.otpCode)
+    );
   }
 }
 
-// -------------------------------------------------------------
-// TEST RUNNER
-// -------------------------------------------------------------
+const staffRoles: StaffRolesMap = {
+  admin_1: { role: 'admin', active: true },
+  mech_1: { role: 'mechanic', active: true },
+  mech_2: { role: 'mechanic', active: true },
+  mech_suspended: { role: 'mechanic', active: false },
+  del_1: { role: 'delivery', active: true },
+};
+
+const baseBooking: Booking = {
+  id: 'MP-TEST-01',
+  customer_id: 'cust_a',
+  customer_name: 'Customer A',
+  phone: '+91 90000 00001',
+  address: 'Banjara Hills, Hyderabad',
+  vehicle: '2022 Hyundai Creta',
+  service_type: 'Regular service',
+  preferred_date: 'Tomorrow',
+  preferred_time: '10:00 AM',
+  problem_description: 'Periodic service',
+  status: 'Estimate shared',
+  inspection_date: 'Tomorrow',
+  inspection_time: '10:00 AM',
+  estimated_completion: '5:00 PM',
+  issue_note: 'Brake pad check complete',
+  assigned_agent: 'Mechanic One',
+  assigned_agent_id: 'mech_1',
+  bay_unit: 'Mobile Bay 01',
+  cost_items: [{ id: 'ci-1', label: 'Oil Service', amount: 3500, kind: 'Service' }],
+  customer_approved: false,
+  payment_status: 'Pending',
+  delivery_confirmed: false,
+  photos: [],
+};
+
+const baseOrder: PartDeliveryOrder = {
+  id: 'MP-PRT-01',
+  customer_id: 'cust_a',
+  customer_name: 'Customer A',
+  phone: '+91 90000 00001',
+  delivery_address: 'Kondapur, Hyderabad',
+  items: [],
+  subtotal: 1200,
+  deliveryFee: 0,
+  totalAmount: 1200,
+  paymentMethod: 'Cash on Delivery',
+  paymentStatus: 'Pending',
+  status: 'QC & Packing',
+  orderDate: 'Today',
+  estimatedDelivery: 'Today, 6 PM',
+  assigned_agent: 'Delivery One',
+  assigned_agent_id: 'del_1',
+  bay_unit: 'Cargo 01',
+  trackingNumber: 'TRK-01-HYD',
+  currentStepIndex: 1,
+};
+
 let passed = 0;
 let failed = 0;
 
@@ -215,257 +367,73 @@ function assert(condition: boolean, testName: string, detail?: string) {
 }
 
 console.log('====================================================');
-console.log('Mechapro Security Audit & Hardening Automated Tests');
+console.log('Mechamo Hardened Firestore Rules & RBAC Tests');
 console.log('====================================================\n');
 
-// 1. Unauthenticated users cannot access private bookings
-console.log('Group 1: Authentication & Default Deny Enforcement');
-{
-  const canRead = SecurityRulesEngine.canReadBooking(null, { customer_id: 'user_cust_1' });
-  assert(!canRead, 'Unauthenticated user CANNOT read private bookings');
+console.log('Group 1: Unauthenticated & Default Deny');
+assert(!SecurityRulesEngine.canReadBooking(null, baseBooking, staffRoles), 'Unauthenticated user cannot read bookings');
+assert(!SecurityRulesEngine.canCreateBooking(null, { ...baseBooking, status: 'Requested' }, staffRoles).allowed, 'Unauthenticated user cannot create bookings');
+assert(!SecurityRulesEngine.canWriteCatalog(null, staffRoles), 'Unauthenticated user cannot write catalog');
+assert(!SecurityRulesEngine.canWriteStaffRole(null, staffRoles), 'Unauthenticated user cannot write staff_roles');
 
-  const createResult = SecurityRulesEngine.canCreateBooking(null, {
-    id: 'MP-TEST-001',
-    customer_name: 'Test Customer',
-    phone: '+91 99999 99999',
-    vehicle: 'Hyundai Creta',
-    status: 'Requested',
-  });
-  assert(!createResult.allowed, 'Unauthenticated user CANNOT create booking');
+console.log('\nGroup 2: Customer Isolation & Self-Elevation Prevention');
+assert(SecurityRulesEngine.canReadBooking({ uid: 'cust_a' }, baseBooking, staffRoles), 'Customer A can read own booking');
+assert(!SecurityRulesEngine.canReadBooking({ uid: 'cust_b' }, baseBooking, staffRoles), 'Customer B cannot read Customer A booking');
+assert(!SecurityRulesEngine.canCreateUserProfile({ uid: 'cust_a' }, 'cust_a', { id: 'cust_a', name: 'A', email: 'a@domain.test', role: 'admin' }, staffRoles).allowed, 'Customer cannot self-register as admin');
+assert(!SecurityRulesEngine.canCreateUserProfile({ uid: 'cust_a' }, 'cust_a', { id: 'cust_a', name: 'A', email: 'not-an-email', role: 'customer' }, staffRoles).allowed, 'Invalid email format rejected');
+assert(!SecurityRulesEngine.canUpdateBooking({ uid: 'cust_a' }, baseBooking, { ...baseBooking, cost_items: [{ id: 'ci-1', label: 'Oil', amount: 1, kind: 'Service' }] }, staffRoles).allowed, 'Customer cannot tamper with quoted price');
+assert(!SecurityRulesEngine.canUpdateBooking({ uid: 'cust_a' }, baseBooking, { ...baseBooking, assigned_agent_id: 'fake' }, staffRoles).allowed, 'Customer cannot reassign mechanic');
 
-  const canWriteCat = SecurityRulesEngine.canWriteCatalog(null);
-  assert(!canWriteCat, 'Unauthenticated user CANNOT write to service catalog');
-}
+console.log('\nGroup 3: Staff Role Isolation & Suspended Accounts');
+assert(SecurityRulesEngine.canReadBooking({ uid: 'mech_1' }, baseBooking, staffRoles), 'Assigned active mechanic can read job');
+assert(!SecurityRulesEngine.canReadBooking({ uid: 'mech_2' }, baseBooking, staffRoles), 'Other mechanic cannot read unassigned job');
+assert(!SecurityRulesEngine.canReadBooking({ uid: 'mech_suspended' }, { ...baseBooking, assigned_agent_id: 'mech_suspended' }, staffRoles), 'Suspended mechanic denied read');
+assert(!SecurityRulesEngine.canWriteCatalog({ uid: 'mech_1' }, staffRoles), 'Mechanic cannot modify public catalog');
+assert(!SecurityRulesEngine.canWriteWorkforceRecords({ uid: 'mech_1' }, staffRoles), 'Mechanic cannot modify attendance or payouts');
+assert(SecurityRulesEngine.canWriteCatalog({ uid: 'admin_1' }, staffRoles), 'Active admin can modify public catalog');
+assert(SecurityRulesEngine.canWriteStaffRole({ uid: 'admin_1' }, staffRoles), 'Active admin can manage staff_roles');
 
-// 2. Customer A cannot read or tamper with Customer B's booking
-console.log('\nGroup 2: Customer Isolation & Cross-Tenant Protection');
-{
-  const customerA = { uid: 'cust_user_A', role: 'customer' };
-  const customerB = { uid: 'cust_user_B', role: 'customer' };
-  const bookingOfCustomerB = { customer_id: 'cust_user_B', assigned_agent_id: 'agent_1' };
+console.log('\nGroup 4: Terminal Locks, Delivery Orders & Schema Checks');
+assert(!SecurityRulesEngine.canUpdateBooking({ uid: 'cust_a' }, { ...baseBooking, status: 'Completed' }, { ...baseBooking, status: 'Cancelled' }, staffRoles).allowed, 'Completed booking locked for customer');
+assert(!SecurityRulesEngine.canUpdateBooking({ uid: 'mech_1' }, { ...baseBooking, status: 'Completed' }, { ...baseBooking, status: 'In progress' }, staffRoles).allowed, 'Completed booking locked for mechanic');
+assert(SecurityRulesEngine.canUpdateBooking({ uid: 'admin_1' }, { ...baseBooking, status: 'Completed' }, { ...baseBooking, status: 'In progress' }, staffRoles).allowed, 'Admin can override terminal booking');
+assert(SecurityRulesEngine.canUpdatePartOrder({ uid: 'del_1' }, baseOrder, { ...baseOrder, status: 'Out for Delivery', currentStepIndex: 2 }, staffRoles).allowed, 'Assigned delivery agent can mark Out for Delivery');
+assert(!SecurityRulesEngine.canUpdatePartOrder({ uid: 'del_1' }, baseOrder, { ...baseOrder, totalAmount: 0 }, staffRoles).allowed, 'Delivery agent cannot tamper with order total');
+assert(!SecurityRulesEngine.canUpdatePartOrder({ uid: 'del_1' }, { ...baseOrder, status: 'Delivered' }, { ...baseOrder, status: 'Out for Delivery' }, staffRoles).allowed, 'Delivered order locked for delivery agent');
+assert(!SecurityRulesEngine.canCreateBooking({ uid: 'cust_a' }, { ...baseBooking, id: 'X'.repeat(80), status: 'Requested', customer_approved: false }, staffRoles).allowed, 'Oversized booking ID rejected');
+assert(!SecurityRulesEngine.canCreateBooking({ uid: 'cust_a' }, { ...baseBooking, status: 'Requested', customer_approved: false, isAdmin: true }, staffRoles).allowed, 'Shadow field rejected');
 
-  const canReadB = SecurityRulesEngine.canReadBooking(customerA, bookingOfCustomerB);
-  assert(!canReadB, 'Customer A CANNOT read Customer B booking');
+console.log('\nGroup 5: Legitimate Workflows');
+assert(SecurityRulesEngine.canCreateUserProfile({ uid: 'cust_new' }, 'cust_new', { id: 'cust_new', name: 'New User', email: 'new@domain.test', role: 'customer' }, staffRoles).allowed, 'Customer registration with valid email succeeds');
+assert(SecurityRulesEngine.canCreateBooking({ uid: 'cust_a' }, { ...baseBooking, status: 'Requested', customer_approved: false, payment_status: 'Pending' }, staffRoles).allowed, 'Customer Requested booking succeeds');
+assert(SecurityRulesEngine.canUpdateBooking({ uid: 'cust_a' }, baseBooking, { ...baseBooking, customer_approved: true }, staffRoles).allowed, 'Customer estimate approval succeeds');
+assert(SecurityRulesEngine.canUpdateBooking({ uid: 'mech_1' }, baseBooking, { ...baseBooking, mechanic_accepted: true, status: 'Inspection booked' }, staffRoles).allowed, 'Assigned mechanic accept succeeds');
+assert(SecurityRulesEngine.canUpdateStaffSelf({ uid: 'mech_1' }, 'mech_1', ['dutyStatus', 'isLoggedIn', 'lastLoginAt'], staffRoles), 'Active staff can update own duty status');
+assert(!SecurityRulesEngine.canUpdateStaffSelf({ uid: 'mech_1' }, 'mech_1', ['payoutRate'], staffRoles), 'Staff cannot modify own payout rate');
+assert(!SecurityRulesEngine.canUpdateStaffSelf({ uid: 'mech_1' }, 'mech_1', ['role'], staffRoles), 'Staff cannot escalate own role');
+assert(!SecurityRulesEngine.canUpdateStaffSelf({ uid: 'mech_suspended' }, 'mech_suspended', ['dutyStatus'], staffRoles), 'Suspended staff cannot update duty status');
+assert(SecurityRulesEngine.canCreateAttendance({ uid: 'mech_1' }, { agentId: 'mech_1', status: 'Present' }, staffRoles), 'Active staff can self check-in Present');
+assert(!SecurityRulesEngine.canCreateAttendance({ uid: 'mech_1' }, { agentId: 'mech_1', status: 'Absent' }, staffRoles), 'Staff cannot self-mark Absent');
+assert(!SecurityRulesEngine.canCreateAttendance({ uid: 'mech_1' }, { agentId: 'mech_2', status: 'Present' }, staffRoles), 'Staff cannot check in another agent');
+assert(!SecurityRulesEngine.canCreatePartOrder(null, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '' }, staffRoles), 'Unauthenticated user cannot create part order');
+assert(SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_a' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '' }, staffRoles), 'Signed-in customer can create unassigned part order');
+assert(!SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_a' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: 'del_1' }, staffRoles), 'Customer cannot pre-assign delivery agent');
+assert(!SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_b' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '' }, staffRoles), 'Customer B cannot create order under Customer A');
 
-  const canReadOwn = SecurityRulesEngine.canReadBooking(customerB, bookingOfCustomerB);
-  assert(canReadOwn, 'Customer B CAN read their own booking');
-
-  const baseBooking: Booking = {
-    id: 'MP-SEC-01',
-    customer_id: 'cust_user_B',
-    customer_name: 'Customer B',
-    phone: '+91 90000 00001',
-    address: '123 Test Road',
-    vehicle: '2022 Honda City',
-    service_type: 'Regular service',
-    preferred_date: 'Tomorrow',
-    preferred_time: '10:00 AM',
-    problem_description: 'Engine check',
-    status: 'Requested',
-    inspection_date: 'Tomorrow',
-    inspection_time: '10:00 AM',
-    estimated_completion: '6:00 PM',
-    issue_note: 'Initial note',
-    assigned_agent: 'Agent Arjun',
-    assigned_agent_id: 'agent_1',
-    bay_unit: 'Bay 01',
-    cost_items: [{ id: 'c1', label: 'Service', amount: 2000, kind: 'Service' }],
-    customer_approved: false,
-    payment_status: 'Pending',
-    delivery_confirmed: false,
-    photos: [],
-  };
-
-  const updateAttemptByA = SecurityRulesEngine.canUpdateBooking(customerA, baseBooking, {
-    ...baseBooking,
-    problem_description: 'Tampered by A',
-  });
-  assert(!updateAttemptByA.allowed, 'Customer A CANNOT modify Customer B booking');
-}
-
-// 3. Agents cannot access jobs assigned to other agents
-console.log('\nGroup 3: Agent Job Sheet Isolation');
-{
-  const agent1 = { uid: 'agent_uid_1' };
-  const agent2 = { uid: 'agent_uid_2' };
-  const jobAssignedToAgent1 = { customer_id: 'cust_1', assigned_agent_id: 'agent_uid_1' };
-
-  const canAgent1Read = SecurityRulesEngine.canReadBooking(agent1, jobAssignedToAgent1);
-  assert(canAgent1Read, 'Agent 1 CAN access job assigned to Agent 1');
-
-  const canAgent2Read = SecurityRulesEngine.canReadBooking(agent2, jobAssignedToAgent1);
-  assert(!canAgent2Read, 'Agent 2 CANNOT access job assigned to Agent 1');
-}
-
-// 4. Customers cannot self-assign agents, manipulate cost items, or escalate roles
-console.log('\nGroup 4: Privilege Escalation & Pricing Tampering Prevention');
-{
-  const customer = { uid: 'cust_uid_123', role: 'customer' };
-  const existingJob: Booking = {
-    id: 'MP-SEC-02',
-    customer_id: 'cust_uid_123',
-    customer_name: 'Genuine Customer',
-    phone: '+91 91234 56789',
-    address: '42 Main St',
-    vehicle: '2021 Hyundai Venue',
-    service_type: 'Repair',
-    preferred_date: 'Tomorrow',
-    preferred_time: '11:00 AM',
-    problem_description: 'Brake pads worn',
-    status: 'Estimate shared',
-    inspection_date: 'Tomorrow',
-    inspection_time: '11:00 AM',
-    estimated_completion: '4:00 PM',
-    issue_note: 'Front pads thin',
-    assigned_agent: 'Arjun Kapoor',
-    assigned_agent_id: 'agent_arjun',
-    bay_unit: 'Bay 04',
-    cost_items: [{ id: 'c-1', label: 'Brake Replacement', amount: 4500, kind: 'Parts' }],
-    customer_approved: false,
-    payment_status: 'Pending',
-    delivery_confirmed: false,
-    photos: [],
-  };
-
-  // Tamper: Price reduction attempt
-  const priceTamperAttempt = SecurityRulesEngine.canUpdateBooking(customer, existingJob, {
-    ...existingJob,
-    cost_items: [{ id: 'c-1', label: 'Brake Replacement', amount: 50, kind: 'Parts' }], // Tampered price
-  });
-  assert(!priceTamperAttempt.allowed, 'Customer CANNOT alter quoted cost items or reduce price');
-
-  // Tamper: Agent reassignment attempt
-  const agentTamperAttempt = SecurityRulesEngine.canUpdateBooking(customer, existingJob, {
-    ...existingJob,
-    assigned_agent: 'Unauthorized Technician',
-    assigned_agent_id: 'fake_agent_id',
-  });
-  assert(!agentTamperAttempt.allowed, 'Customer CANNOT self-reassign field technician');
-
-  // Role Escalation on Profile Creation
-  const roleEscalateCreate = SecurityRulesEngine.canCreateOrUpdateUser(
-    customer,
-    customer.uid,
-    undefined,
-    'admin'
-  );
-  assert(!roleEscalateCreate.allowed, 'Customer CANNOT register with admin role');
-
-  // Role Escalation on Profile Update
-  const roleEscalateUpdate = SecurityRulesEngine.canCreateOrUpdateUser(
-    customer,
-    customer.uid,
-    'customer',
-    'admin'
-  );
-  assert(!roleEscalateUpdate.allowed, 'Customer CANNOT escalate existing role to admin');
-}
-
-// 5. Unauthorized users cannot modify service catalog
-console.log('\nGroup 5: Vehicle & Parts Catalog Protection');
-{
-  const customer = { uid: 'cust_uid_123', role: 'customer' };
-  const agentStaff = { uid: 'agent_uid_1', role: 'agent' };
-
-  const customerWriteCat = SecurityRulesEngine.canWriteCatalog(customer);
-  assert(!customerWriteCat, 'Standard customer CANNOT modify service catalog');
-
-  const staffWriteCat = SecurityRulesEngine.canWriteCatalog(agentStaff);
-  assert(staffWriteCat, 'Authorized staff CAN modify service catalog');
-}
-
-// 6. Invalid fields and illegal status transitions are rejected
-console.log('\nGroup 6: Schema Validation & Lifecycle Enforcement');
-{
-  const customer = { uid: 'cust_uid_123', role: 'customer' };
-
-  // Oversized customer name
-  const oversizedNameResult = SecurityRulesEngine.canCreateBooking(customer, {
-    id: 'MP-ERR-01',
-    customer_name: 'A'.repeat(150), // Max is 120
-    phone: '+91 99999 99999',
-    vehicle: 'Car',
-    status: 'Requested',
-    customer_id: customer.uid,
-    customer_approved: false,
-    payment_status: 'Pending',
-  });
-  assert(!oversizedNameResult.allowed, 'Oversized field rejected by validation');
-
-  // Illegal lifecycle status
-  const illegalStatusResult = SecurityRulesEngine.canCreateBooking(customer, {
-    id: 'MP-ERR-02',
-    customer_name: 'Customer',
-    phone: '+91 99999 99999',
-    vehicle: 'Car',
-    status: 'HACKED_STATUS' as BookingStatus,
-    customer_id: customer.uid,
-    customer_approved: false,
-    payment_status: 'Pending',
-  });
-  assert(!illegalStatusResult.allowed, 'Illegal lifecycle status rejected');
-}
-
-// 7. Legitimate customer, agent, and administrator workflows still succeed
-console.log('\nGroup 7: Legitimate Workflows Verification');
-{
-  const customer = { uid: 'cust_legit_1', role: 'customer' };
-  const agent = { uid: 'agent_legit_1', role: 'agent' };
-
-  // 1. Customer booking creation
-  const legitCreate = SecurityRulesEngine.canCreateBooking(customer, {
-    id: 'MP-LEGIT-01',
-    customer_name: 'Vikram Patel',
-    phone: '+91 98450 12345',
-    vehicle: '2023 Royal Enfield Classic 350',
-    status: 'Requested',
-    customer_id: customer.uid,
-    customer_approved: false,
-    payment_status: 'Pending',
-  });
-  assert(legitCreate.allowed, 'Legitimate customer booking creation SUCCEEDS');
-
-  // 2. Customer estimate approval when status is 'Estimate shared'
-  const estimateSharedJob: Booking = {
-    id: 'MP-LEGIT-01',
-    customer_id: customer.uid,
-    customer_name: 'Vikram Patel',
-    phone: '+91 98450 12345',
-    address: 'Indiranagar, Bangalore',
-    vehicle: '2023 Royal Enfield Classic 350',
-    service_type: 'Regular service',
-    preferred_date: 'Tomorrow',
-    preferred_time: '10:00 AM',
-    problem_description: 'Periodic service',
-    status: 'Estimate shared',
-    inspection_date: 'Tomorrow',
-    inspection_time: '10:00 AM',
-    estimated_completion: '5:00 PM',
-    issue_note: 'Brakes and oil filter examined',
-    assigned_agent: 'Arjun Kapoor',
-    assigned_agent_id: agent.uid,
-    bay_unit: 'Bay Unit 04',
-    cost_items: [{ id: 'c-1', label: 'Periodic Service', amount: 1299, kind: 'Service' }],
-    customer_approved: false,
-    payment_status: 'Pending',
-    delivery_confirmed: false,
-    photos: [],
-  };
-
-  const legitApproval = SecurityRulesEngine.canUpdateBooking(customer, estimateSharedJob, {
-    ...estimateSharedJob,
-    customer_approved: true,
-  });
-  assert(legitApproval.allowed, 'Legitimate customer estimate approval SUCCEEDS');
-
-  // 3. Assigned Agent advancing job status
-  const agentAdvancement = SecurityRulesEngine.canUpdateBooking(agent, estimateSharedJob, {
-    ...estimateSharedJob,
-    status: 'In progress',
-    issue_note: 'Work started in mobile bay unit.',
-  });
-  assert(agentAdvancement.allowed, 'Assigned agent advancing job status SUCCEEDS');
-}
+console.log('\nGroup 6: Cash on Delivery Only, No Unpaid->Paid Tampering & OTP Isolation');
+assert(!SecurityRulesEngine.canUpdateBooking({ uid: 'cust_a' }, baseBooking, { ...baseBooking, payment_status: 'Paid' }, staffRoles).allowed, 'Customer cannot self-mark booking Paid');
+assert(!SecurityRulesEngine.canCreateBooking({ uid: 'cust_a' }, { ...baseBooking, status: 'Requested', payment_method: 'UPI' as never, payment_status: 'Pending' }, staffRoles).allowed, 'Booking rejects non-COD payment method');
+assert(!SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_a' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '', paymentMethod: 'UPI / Online' as never }, staffRoles), 'Part order rejects UPI / Online');
+assert(!SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_a' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '', paymentStatus: 'Paid' }, staffRoles), 'Part order cannot be created as Paid');
+assert(!SecurityRulesEngine.canCreatePartOrder({ uid: 'cust_a' }, { ...baseOrder, status: 'Order Placed', assigned_agent_id: '', otpCode: '1234' }, staffRoles), 'Part order cannot store otpCode directly');
+assert(!SecurityRulesEngine.canUpdatePartOrder({ uid: 'del_1' }, baseOrder, { ...baseOrder, status: 'Delivered', currentStepIndex: 3, paymentStatus: 'Paid' }, staffRoles).allowed, 'Delivery agent cannot mark order Paid');
+assert(SecurityRulesEngine.canUpdatePartOrder({ uid: 'del_1' }, baseOrder, { ...baseOrder, status: 'Delivered', currentStepIndex: 3 }, staffRoles).allowed, 'Delivery agent can mark Delivered without flipping paymentStatus');
+assert(SecurityRulesEngine.canCreateOrderOtp({ uid: 'cust_a' }, 'MP-PRT-01', { id: 'MP-PRT-01', orderId: 'MP-PRT-01', customer_id: 'cust_a', otpCode: '4829' }), 'Owning customer can create order OTP');
+assert(SecurityRulesEngine.canReadOrderOtp({ uid: 'cust_a' }, { customer_id: 'cust_a' }), 'Owning customer can read own order OTP');
+assert(!SecurityRulesEngine.canReadOrderOtp({ uid: 'cust_b' }, { customer_id: 'cust_a' }), 'Other customer cannot read order OTP');
+assert(!SecurityRulesEngine.canReadOrderOtp({ uid: 'del_1' }, { customer_id: 'cust_a' }), 'Delivery agent cannot read order OTP');
+assert(!SecurityRulesEngine.canReadOrderOtp({ uid: 'admin_1' }, { customer_id: 'cust_a' }), 'Admin cannot read customer order OTP');
+assert(!SecurityRulesEngine.canListOrderOtps(), 'Listing /order_otps is denied');
 
 console.log('\n----------------------------------------------------');
 console.log(`Results: ${passed} Passed, ${failed} Failed`);
@@ -473,6 +441,4 @@ console.log('----------------------------------------------------');
 
 if (failed > 0) {
   process.exit(1);
-} else {
-  console.log('All 8 security requirements verified successfully!\n');
 }

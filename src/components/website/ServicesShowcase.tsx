@@ -260,21 +260,21 @@ export function ServicesShowcase({
   });
 
   return (
-    <section id="services" className="py-16 sm:py-20 border-b border-[#262626] bg-[#0A0A0A]">
+    <section id="services" className="py-16 sm:py-20 border-b border-[#262B34] bg-[#0B0C0E]">
       <div className="max-w-[1360px] mx-auto px-6 sm:px-10">
         {/* Section Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#222222]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#22262E]">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#A3E635] uppercase">
+            <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#E5B85B] uppercase">
               <Wrench size={13} />
               <span>AUTOMOTIVE SERVICE SUITE</span>
               <span aria-hidden="true">·</span>
               <span>CERTIFIED MOBILE WORKSHOPS</span>
             </div>
-            <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold uppercase text-white mt-2 tracking-tight">
+            <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-white mt-2 tracking-tight">
               Precision Care, Performed Where You Park.
             </h2>
-            <p className="text-sm sm:text-base text-[#999999] max-w-2xl mt-3 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#A1A7B3] max-w-2xl mt-3 leading-relaxed">
               Every job is performed inside your driveway, parking lot, or office bay by factory-trained
               master technicians carrying dealer-grade equipment, calibrated digital micrometers, and 100%
               OEM parts.
@@ -284,7 +284,7 @@ export function ServicesShowcase({
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <a
               href="#book-visit"
-              className="px-5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-xs font-bold text-black tracking-wider uppercase inline-flex items-center gap-2 transition-transform active:scale-98"
+              className="px-5 py-2.5 bg-[#F5A623] hover:bg-[#E09619] text-xs font-bold text-black tracking-wider uppercase inline-flex items-center gap-2 transition-transform active:scale-98"
             >
               <span>Book Service Visit</span>
               <ArrowRight size={14} />
@@ -294,7 +294,7 @@ export function ServicesShowcase({
 
         {/* Vehicle Category & Segment Switcher */}
         <div className="mt-8 flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-mono-tech text-[#888888] uppercase tracking-wider mr-1">
+          <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase tracking-wider mr-1">
             Vehicle Category:
           </span>
           {(
@@ -310,8 +310,8 @@ export function ServicesShowcase({
               onClick={() => setActiveVehicleType(vt.id)}
               className={`px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border ${
                 activeVehicleType === vt.id
-                  ? 'bg-[#FF7A00] text-black border-[#FF7A00] shadow-xs'
-                  : 'bg-[#141414] text-[#888888] hover:text-white border-[#2A2A2A] hover:border-[#444444]'
+                  ? 'bg-[#F5A623] text-black border-[#F5A623] shadow-xs'
+                  : 'bg-[#181B21] text-[#8E96A4] hover:text-white border-[#2C313C] hover:border-[#4A5263]'
               }`}
             >
               {vt.label}
@@ -328,8 +328,8 @@ export function ServicesShowcase({
               onClick={() => setActiveCategory(cat.key)}
               className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                 activeCategory === cat.key
-                  ? 'bg-[#FF7A00] text-black border-[#FF7A00]'
-                  : 'bg-[#111111] text-[#888888] hover:text-white border-[#242424] hover:border-[#383838]'
+                  ? 'bg-[#F5A623] text-black border-[#F5A623]'
+                  : 'bg-[#14161A] text-[#8E96A4] hover:text-white border-[#252932] hover:border-[#3C4352]'
               }`}
             >
               {cat.label}
@@ -342,44 +342,44 @@ export function ServicesShowcase({
           {filteredServices.map((service) => (
             <div
               key={service.id}
-              className="border border-[#262626] bg-[#111111] hover:border-[#3A3A3A] transition-all flex flex-col justify-between p-6 sm:p-7 relative group"
+              className="border border-[#262B34] bg-[#14161A] hover:border-[#3F4756] transition-all flex flex-col justify-between p-6 sm:p-7 relative group"
             >
               {/* Card Header */}
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2 text-[10px] font-mono-tech uppercase text-[#888888]">
+                  <div className="flex items-center gap-2 text-[10px] font-mono-tech uppercase text-[#8E96A4]">
                     <span>{service.categoryLabel}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="flex items-center gap-1 text-[#CCCCCC]">
-                      <Clock size={11} className="text-[#A3E635]" />
+                    <span className="flex items-center gap-1 text-[#D1D6E0]">
+                      <Clock size={11} className="text-[#E5B85B]" />
                       {service.duration}
                     </span>
                   </div>
 
                   {service.highlightTag && (
-                    <span className="font-mono-tech text-[10px] uppercase tracking-wider px-2 py-0.5 bg-[#1B2611] text-[#A3E635] border border-[#334A1B]">
+                    <span className="font-mono-tech text-[10px] uppercase tracking-wider px-2 py-0.5 bg-[#1B1810] text-[#E5B85B] border border-[#334A1B]">
                       {service.highlightTag}
                     </span>
                   )}
                 </div>
 
-                <h3 className="font-display text-xl sm:text-2xl font-semibold text-white mt-3 leading-snug group-hover:text-[#FF7A00] transition-colors">
+                <h3 className="font-display text-xl sm:text-2xl font-semibold text-white mt-3 leading-snug group-hover:text-[#F5A623] transition-colors">
                   {service.name}
                 </h3>
 
-                <p className="text-xs text-[#999999] mt-2.5 leading-relaxed">
+                <p className="text-xs text-[#A1A7B3] mt-2.5 leading-relaxed">
                   {service.summary}
                 </p>
 
                 {/* Included Checklist */}
-                <div className="mt-5 pt-4 border-t border-[#1F1F1F]">
-                  <span className="font-mono-tech text-[10px] tracking-wider uppercase text-[#777777] block mb-2.5">
+                <div className="mt-5 pt-4 border-t border-[#22262E]">
+                  <span className="font-mono-tech text-[10px] tracking-wider uppercase text-[#7C8594] block mb-2.5">
                     WHAT’S INCLUDED:
                   </span>
-                  <ul className="space-y-1.5 text-xs text-[#CCCCCC]">
+                  <ul className="space-y-1.5 text-xs text-[#D1D6E0]">
                     {service.includedPoints.slice(0, 4).map((pt, idx) => (
                       <li key={idx} className="flex items-start gap-2 leading-tight">
-                        <CheckCircle2 size={13} className="text-[#A3E635] shrink-0 mt-0.5" />
+                        <CheckCircle2 size={13} className="text-[#E5B85B] shrink-0 mt-0.5" />
                         <span>{pt}</span>
                       </li>
                     ))}
@@ -388,9 +388,9 @@ export function ServicesShowcase({
               </div>
 
               {/* Card Footer: Pricing & Action */}
-              <div className="mt-6 pt-5 border-t border-[#222222] flex items-center justify-between gap-4">
+              <div className="mt-6 pt-5 border-t border-[#22262E] flex items-center justify-between gap-4">
                 <div>
-                  <span className="block text-[10px] font-mono-tech uppercase text-[#777777]">
+                  <span className="block text-[10px] font-mono-tech uppercase text-[#7C8594]">
                     Starting from
                   </span>
                   <strong className="block font-display text-2xl font-semibold text-white mt-0.5">
@@ -409,7 +409,7 @@ export function ServicesShowcase({
                         : 'Repair & service';
                     onSelectService(service.name, mappedType);
                   }}
-                  className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer whitespace-nowrap"
                 >
                   <span>Select & Book</span>
                   <ArrowRight size={13} />
@@ -420,16 +420,16 @@ export function ServicesShowcase({
         </div>
 
         {/* Bottom Banner for Custom Jobs */}
-        <div className="mt-10 p-6 border border-[#262626] bg-[#0E0E0E] flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="mt-10 p-6 border border-[#262B34] bg-[#101216] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-[#1E140B] text-[#FF7A00] grid place-items-center shrink-0 border border-[#3E250E]">
+            <div className="w-10 h-10 bg-[#1E140B] text-[#F5A623] grid place-items-center shrink-0 border border-[#3E250E]">
               <Cpu size={20} />
             </div>
             <div>
               <strong className="block text-sm font-semibold text-white">
                 Have a customized or multi-system complaint?
               </strong>
-              <span className="text-xs text-[#888888]">
+              <span className="text-xs text-[#8E96A4]">
                 We service automatic gearboxes, suspension overhauls, cooling radiators, and starter motors.
               </span>
             </div>
@@ -437,7 +437,7 @@ export function ServicesShowcase({
 
           <a
             href="#book-visit"
-            className="px-4 py-2 border border-[#333333] hover:border-[#A3E635] text-xs font-mono-tech text-[#A3E635] hover:text-white uppercase tracking-wider whitespace-nowrap"
+            className="px-4 py-2 border border-[#363D4A] hover:border-[#E5B85B] text-xs font-mono-tech text-[#E5B85B] hover:text-white uppercase tracking-wider whitespace-nowrap"
           >
             Describe Your Problem in Custom Booking →
           </a>

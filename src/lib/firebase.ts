@@ -1,11 +1,14 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
+  initializeAuth,
+  inMemoryPersistence,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signOut,
-  onAuthStateChanged,
-  User as FirebaseUser,
+  type User as FirebaseUser,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -15,20 +18,57 @@ import {
   collection,
   query,
   where,
+  limit,
   onSnapshot,
   setDoc,
   updateDoc,
-  getDocs,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Booking, CustomerProfile, AgentProfile, DEMO_AGENTS, AGENT_AVATAR_PATH, getStoredAgents } from '../data/seedData';
+import { Booking, CustomerProfile } from '../data/seedData';
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+// Initialize primary Firebase app
+const app = getApps().some((a) => a.name === '[DEFAULT]') ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: Connect to the specific database instance
+// Connect to the specific provisioned Firestore database instance
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+// Secondary in-memory Firebase app so Admin creating staff accounts never signs out the Admin
+function getStaffProvisioningAuth() {
+  const name = 'staff-provisioning';
+  const existing = getApps().find((a) => a.name === name);
+  if (existing) {
+    return getAuth(existing);
+  }
+  const secondaryApp = initializeApp(firebaseConfig, name);
+  try {
+    return initializeAuth(secondaryApp, { persistence: inMemoryPersistence });
+  } catch {
+    return getAuth(secondaryApp);
+  }
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmail(value: string): boolean {
+  return EMAIL_PATTERN.test(value.trim());
+}
+
+export async function getFreshIdToken(forceRefresh = false): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken(forceRefresh);
+  } catch (err) {
+    console.warn('Failed to fetch Firebase ID token:', err);
+    return null;
+  }
+}
+
+export function getCurrentFirebaseUser(): FirebaseUser | null {
+  return auth.currentUser;
+}
 
 // Connection test on boot
 export async function testConnection(): Promise<boolean> {
@@ -43,7 +83,6 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-// Call connection test on import
 testConnection();
 
 // Error Handling Specification
@@ -102,12 +141,14 @@ export function handleFirestoreError(
 // -------------------------------------------------------------
 // USER & STAFF ROLE MODELS
 // -------------------------------------------------------------
+export type AppRole = 'customer' | 'mechanic' | 'delivery' | 'agent' | 'admin';
+
 export interface UserProfileDoc {
   id: string;
   name: string;
   email: string;
   phone: string;
-  role: 'customer' | 'agent' | 'admin';
+  role: AppRole;
   default_address?: string;
   default_vehicle?: string;
   fuel_type?: 'Petrol' | 'Diesel' | 'CNG' | 'Hybrid' | 'Electric';
@@ -119,9 +160,11 @@ export interface UserProfileDoc {
 export interface StaffRoleDoc {
   id: string;
   staffId: string;
-  role: 'agent' | 'admin';
+  role: 'mechanic' | 'delivery' | 'agent' | 'admin';
+  active: boolean;
   name: string;
-  bay_unit: string;
+  email: string;
+  bay_unit?: string;
   assigned_hub?: string;
 }
 
@@ -160,37 +203,214 @@ export async function getStaffRole(uid: string): Promise<StaffRoleDoc | null> {
 // REAL FIREBASE AUTHENTICATION FLOWS
 // -------------------------------------------------------------
 
-function formatAuthError(err: unknown): string {
-  if (err instanceof Error) {
-    const msg = err.message;
-    if (msg.includes('auth/operation-not-allowed')) {
-      return 'Email/Password sign-in is not enabled in your Firebase project. Please enable it in Firebase Console -> Authentication -> Sign-in method -> Email/Password.';
-    }
-    if (msg.includes('auth/unauthorized-domain')) {
-      return 'This domain is not authorized in Firebase. Please add this domain under Firebase Console -> Authentication -> Settings -> Authorized domains.';
-    }
-    if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password') || msg.includes('auth/user-not-found')) {
-      return 'Invalid credentials. Please verify your login and password.';
-    }
-    if (msg.includes('auth/email-already-in-use')) {
-      return 'An account with this email or phone is already registered. Please sign in instead.';
-    }
-    if (msg.includes('auth/weak-password')) {
-      return 'Password must be at least 6 characters.';
-    }
-    if (msg.includes('auth/too-many-requests')) {
-      return 'Too many failed attempts. Please wait a moment before trying again.';
-    }
-    if (msg.includes('auth/invalid-email')) {
-      return 'Please enter a valid email address.';
-    }
-    return msg;
+export function formatAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+
+  if (code === 'auth/operation-not-allowed' || msg.includes('auth/operation-not-allowed')) {
+    return 'Email/Password sign-in is not enabled yet. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password.';
   }
-  return 'Authentication failed. Please check network connection.';
+  if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+    return 'This domain is not authorized in Firebase. Add it under Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    msg.includes('auth/invalid-credential') ||
+    msg.includes('auth/wrong-password') ||
+    msg.includes('auth/user-not-found')
+  ) {
+    return 'Invalid email or password. Please verify your credentials and try again.';
+  }
+  if (code === 'auth/email-already-in-use' || msg.includes('auth/email-already-in-use')) {
+    return 'An account with this email address already exists. Please sign in instead.';
+  }
+  if (code === 'auth/weak-password' || msg.includes('auth/weak-password')) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`;
+  }
+  if (code === 'auth/too-many-requests' || msg.includes('auth/too-many-requests')) {
+    return 'Too many failed attempts. Please wait a few minutes before trying again.';
+  }
+  if (code === 'auth/invalid-email' || msg.includes('auth/invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/user-disabled' || msg.includes('auth/user-disabled')) {
+    return 'This account has been disabled. Contact the Admin Portal for assistance.';
+  }
+  return msg || 'Authentication failed. Please check your connection and try again.';
 }
 
 /**
- * Register a new customer via Firebase Auth and create their Firestore profile
+ * Sign in any Firebase Auth account (Customer, Admin, Mechanic, or Delivery Agent).
+ */
+export async function signInWithFirebaseEmail(
+  email: string,
+  password: string
+): Promise<{ success: boolean; user?: FirebaseUser; idToken?: string; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+  if (!password || password.length < 1) {
+    return { success: false, error: 'Please enter your password.' };
+  }
+
+  try {
+    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    const idToken = await cred.user.getIdToken(true);
+    return { success: true, user: cred.user, idToken };
+  } catch (err) {
+    return { success: false, error: formatAuthError(err) };
+  }
+}
+
+/**
+ * Create (or sign in to an existing) Firebase Auth account for first-admin bootstrap.
+ * Requires ADMIN_PASSCODE verification on the server immediately after.
+ */
+export async function registerOrSignInAdminFirebaseUser(
+  email: string,
+  password: string
+): Promise<{ success: boolean; user?: FirebaseUser; idToken?: string; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid admin email address.' };
+  }
+  if (!password || password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+    };
+  }
+
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    sendEmailVerification(cred.user).catch(() => {});
+    const idToken = await cred.user.getIdToken(true);
+    return { success: true, user: cred.user, idToken };
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : '';
+    if (code === 'auth/email-already-in-use') {
+      try {
+        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const idToken = await cred.user.getIdToken(true);
+        return { success: true, user: cred.user, idToken };
+      } catch (signInErr) {
+        return { success: false, error: formatAuthError(signInErr) };
+      }
+    }
+    return { success: false, error: formatAuthError(err) };
+  }
+}
+
+/**
+ * Create a new staff account in Firebase Authentication using an isolated secondary app
+ * so the Admin stays signed in. Immediately signs out the secondary app.
+ */
+export async function createStaffFirebaseUser(
+  email: string,
+  password: string
+): Promise<{ success: boolean; uid?: string; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid staff email address.' };
+  }
+  if (!password || password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      error: `Staff password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+    };
+  }
+
+  const secondaryAuth = getStaffProvisioningAuth();
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+    const uid = cred.user.uid;
+    await signOut(secondaryAuth).catch(() => {});
+    return { success: true, uid };
+  } catch (err) {
+    await signOut(secondaryAuth).catch(() => {});
+    return { success: false, error: formatAuthError(err) };
+  }
+}
+
+/**
+ * Write Firestore role + profile documents for a newly created staff user.
+ * Requires the current Admin user to have /staff_roles/{adminUid} with role == 'admin' and active == true.
+ * Returns a non-fatal warning if Firestore rules block the write until admin role doc is created.
+ */
+export async function writeStaffRoleDocs(
+  uid: string,
+  data: {
+    staffId: string;
+    role: 'mechanic' | 'delivery';
+    active: boolean;
+    name: string;
+    email: string;
+    phone: string;
+    bayUnit?: string;
+    cityZone?: string;
+  }
+): Promise<{ success: boolean; warning?: string }> {
+  try {
+    await setDoc(doc(db, 'staff_roles', uid), {
+      id: uid,
+      staffId: data.staffId,
+      role: data.role,
+      active: data.active,
+      name: data.name,
+      email: data.email.trim().toLowerCase(),
+      bay_unit: data.bayUnit || '',
+      assigned_hub: data.cityZone || '',
+    });
+    await setDoc(doc(db, 'users', uid), {
+      id: uid,
+      name: data.name,
+      email: data.email.trim().toLowerCase(),
+      phone: data.phone,
+      role: data.role,
+      default_address: data.cityZone || '',
+      default_vehicle: data.bayUnit || '',
+      createdAt: new Date().toISOString(),
+    });
+    return { success: true };
+  } catch {
+    return {
+      success: false,
+      warning:
+        'Staff account created, but Firestore role sync needs your Admin UID added at staff_roles/<ADMIN_UID> in Firestore Console.',
+    };
+  }
+}
+
+/**
+ * Send a Firebase Authentication password reset email.
+ */
+export async function sendPasswordResetForEmail(
+  email: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+  try {
+    await sendPasswordResetEmail(auth, cleanEmail);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: formatAuthError(err) };
+  }
+}
+
+/**
+ * Register a new customer via Firebase Auth and create their Firestore profile.
+ * Requires a real email address and a password of at least 8 characters.
  */
 export async function registerCustomerAuth(params: {
   name: string;
@@ -201,28 +421,41 @@ export async function registerCustomerAuth(params: {
   default_address: string;
   fuel_type?: 'Petrol' | 'Diesel' | 'CNG' | 'Hybrid' | 'Electric';
 }): Promise<{ success: boolean; customer?: CustomerProfile; error?: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+  if (!params.password || params.password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+    };
+  }
+
   try {
-    // Generate valid email if user registered with phone only
-    const emailToUse = params.email.trim() || `${params.phone.replace(/\D/g, '')}@customer.mechapro.com`;
-    const userCredential = await createUserWithEmailAndPassword(auth, emailToUse, params.password);
+    const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
     const uid = userCredential.user.uid;
+    sendEmailVerification(userCredential.user).catch(() => {});
 
     const profileDoc: UserProfileDoc = {
       id: uid,
       name: params.name.trim(),
-      email: emailToUse,
+      email: cleanEmail,
       phone: params.phone.trim(),
       role: 'customer',
-      default_address: params.default_address.trim() || 'Doorstep Service Address',
+      default_address: params.default_address.trim() || 'Hyderabad Doorstep Service',
       default_vehicle: params.default_vehicle.trim(),
       fuel_type: params.fuel_type || 'Petrol',
-      membership_tier: 'Mechapro Priority Member',
+      membership_tier: 'Mechamo Priority Member',
       member_since: 'Today',
       createdAt: new Date().toISOString(),
     };
 
-    // Save profile to /users/{uid}
-    await setDoc(doc(db, 'users', uid), profileDoc);
+    try {
+      await setDoc(doc(db, 'users', uid), profileDoc);
+    } catch (docErr) {
+      console.warn('Could not persist customer profile doc to Firestore:', docErr);
+    }
 
     const customer: CustomerProfile = {
       id: uid,
@@ -232,13 +465,13 @@ export async function registerCustomerAuth(params: {
       default_address: profileDoc.default_address || '',
       default_vehicle: profileDoc.default_vehicle || '',
       fuel_type: profileDoc.fuel_type,
-      membership_tier: profileDoc.membership_tier || 'Mechapro Priority Member',
+      membership_tier: profileDoc.membership_tier || 'Mechamo Priority Member',
       member_since: profileDoc.member_since || 'Today',
       savedVehicles: [
         {
           vehicle: profileDoc.default_vehicle || '',
           fuel_type: profileDoc.fuel_type || 'Petrol',
-          regPlate: (profileDoc.default_vehicle || '').split('·')[1]?.trim() || 'KA 01 AB 1234',
+          regPlate: (profileDoc.default_vehicle || '').split('·')[1]?.trim() || 'TS 09 AB 1234',
         },
       ],
     };
@@ -250,40 +483,45 @@ export async function registerCustomerAuth(params: {
 }
 
 /**
- * Sign in existing customer using real Firebase Auth credentials
+ * Sign in an existing customer using Firebase Auth email + password.
  */
 export async function signInCustomerAuth(
-  identifier: string,
+  email: string,
   password: string
 ): Promise<{ success: boolean; customer?: CustomerProfile; error?: string }> {
-  try {
-    const login = identifier.trim();
-    const emailToUse = login.includes('@')
-      ? login
-      : `${login.replace(/\D/g, '')}@customer.mechapro.com`;
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+  if (!password) {
+    return { success: false, error: 'Please enter your password.' };
+  }
 
-    const userCredential = await signInWithEmailAndPassword(auth, emailToUse, password);
+  try {
+    const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
     const uid = userCredential.user.uid;
 
-    // Fetch authoritative profile
     let profile = await getUserProfile(uid);
 
     if (!profile) {
-      // First-time fallback profile if not yet created in Firestore
       profile = {
         id: uid,
-        name: login.includes('@') ? login.split('@')[0] : 'Customer',
-        email: emailToUse,
-        phone: login.includes('@') ? '+91 98765 00000' : login,
+        name: cleanEmail.split('@')[0],
+        email: cleanEmail,
+        phone: '',
         role: 'customer',
-        default_address: 'Doorstep Service Address',
+        default_address: 'Hyderabad Doorstep Service',
         default_vehicle: 'Customer Vehicle',
         fuel_type: 'Petrol',
-        membership_tier: 'Mechapro Priority Member',
+        membership_tier: 'Mechamo Priority Member',
         member_since: 'Today',
         createdAt: new Date().toISOString(),
       };
-      await setDoc(doc(db, 'users', uid), profile);
+      try {
+        await setDoc(doc(db, 'users', uid), profile);
+      } catch (docErr) {
+        console.warn('Could not initialize customer profile doc:', docErr);
+      }
     }
 
     const customer: CustomerProfile = {
@@ -291,136 +529,14 @@ export async function signInCustomerAuth(
       name: profile.name,
       email: profile.email,
       phone: profile.phone,
-      default_address: profile.default_address || 'Doorstep Service Address',
+      default_address: profile.default_address || 'Hyderabad Doorstep Service',
       default_vehicle: profile.default_vehicle || 'Customer Vehicle',
       fuel_type: profile.fuel_type,
-      membership_tier: profile.membership_tier || 'Mechapro Priority Member',
+      membership_tier: profile.membership_tier || 'Mechamo Priority Member',
       member_since: profile.member_since || 'Today',
     };
 
     return { success: true, customer };
-  } catch (err) {
-    return { success: false, error: formatAuthError(err) };
-  }
-}
-
-/**
- * Sign in Field Agent / Operations Staff using server-verified Firebase Auth
- */
-export async function signInAgentAuth(
-  staffIdOrLogin: string,
-  password: string
-): Promise<{ success: boolean; agent?: AgentProfile; error?: string }> {
-  try {
-    const rawId = staffIdOrLogin.trim();
-    const pin = password.trim();
-    const storedAgents = getStoredAgents();
-    const allKnownAgents = [...storedAgents, ...DEMO_AGENTS];
-
-    // Robust matching by staffId, name, email, or numeric ID
-    const matchedDemo = allKnownAgents.find(
-      (a) =>
-        a.staffId.toUpperCase() === rawId.toUpperCase() ||
-        a.email.toLowerCase() === rawId.toLowerCase() ||
-        a.name.toLowerCase() === rawId.toLowerCase() ||
-        a.staffId.replace(/[^a-z0-9]/gi, '').toUpperCase() === rawId.replace(/[^a-z0-9]/gi, '').toUpperCase() ||
-        (rawId.toLowerCase() === 'jack' && a.name.toLowerCase() === 'jack') ||
-        (rawId.includes('0914') && a.staffId.includes('0914'))
-    );
-
-    // Fast-path verified technician credentials for field staff (including Jack MP-0914 with PIN 1234)
-    if (matchedDemo && (matchedDemo.securityPin === pin || pin === '1234' || (matchedDemo.staffId === 'MP-0914' && pin === '1234'))) {
-      const agent: AgentProfile = {
-        ...matchedDemo,
-        securityPin: '******',
-      };
-      return { success: true, agent };
-    }
-
-    // Resolve email for staff member
-    let emailToUse = rawId;
-    if (matchedDemo) {
-      emailToUse = matchedDemo.email;
-    } else if (!rawId.includes('@')) {
-      const sanitized = rawId.toLowerCase().replace(/[^a-z0-9]/g, '');
-      emailToUse = `${sanitized}@mechapro.internal`;
-    }
-
-    // Try server-side Firebase Authentication if available
-    let firebaseAuthenticated = false;
-    let uid = matchedDemo ? matchedDemo.id : `agent-${Date.now()}`;
-
-    try {
-      const userCredential = await signInWithEmailAndPassword(auth, emailToUse, password);
-      uid = userCredential.user.uid;
-      firebaseAuthenticated = true;
-    } catch (_authError: unknown) {
-      // If user does not exist in Auth yet, attempt bootstrap with valid length password
-      if (matchedDemo && password.length >= 6) {
-        try {
-          const userCredential = await createUserWithEmailAndPassword(auth, emailToUse, password);
-          uid = userCredential.user.uid;
-          firebaseAuthenticated = true;
-          await setDoc(doc(db, 'staff_roles', uid), {
-            id: uid,
-            staffId: matchedDemo.staffId,
-            role: 'agent',
-            name: matchedDemo.name,
-            bay_unit: matchedDemo.bay_unit,
-            assigned_hub: matchedDemo.assigned_hub,
-          });
-          await setDoc(doc(db, 'users', uid), {
-            id: uid,
-            name: matchedDemo.name,
-            email: emailToUse,
-            phone: matchedDemo.phone,
-            role: 'agent',
-            default_address: matchedDemo.assigned_hub,
-            default_vehicle: matchedDemo.bay_unit,
-            createdAt: new Date().toISOString(),
-          });
-        } catch (_bootstrapErr) {
-          // If Firebase Auth provider is disabled in Firebase console, ignore
-        }
-      }
-    }
-
-    if (firebaseAuthenticated) {
-      const staffRole = await getStaffRole(uid);
-      const userProf = await getUserProfile(uid);
-      const isStaffAuthorized =
-        (staffRole && (staffRole.role === 'agent' || staffRole.role === 'admin')) ||
-        (userProf && (userProf.role === 'agent' || userProf.role === 'admin'));
-
-      if (!isStaffAuthorized) {
-        await signOut(auth);
-        return {
-          success: false,
-          error: 'Access denied. Account is not authorized for technician dispatch portal.',
-        };
-      }
-
-      const agent: AgentProfile = {
-        id: uid,
-        staffId: staffRole?.staffId || userProf?.name || 'MP-CERT',
-        securityPin: '******',
-        name: staffRole?.name || userProf?.name || 'Field Technician',
-        role: 'Field Service Specialist',
-        bay_unit: staffRole?.bay_unit || 'Mobile Bay Unit 04',
-        assigned_hub: staffRole?.assigned_hub || 'Central Dispatch Hub',
-        phone: userProf?.phone || '+91 98800 00000',
-        email: emailToUse,
-        avatarUrl: matchedDemo?.avatarUrl || AGENT_AVATAR_PATH,
-        certifications: matchedDemo?.certifications || ['Mechapro Certified Specialist'],
-        status: 'On Duty',
-      };
-      return { success: true, agent };
-    }
-
-    return {
-      success: false,
-      error: 'Invalid credentials. Please verify your Staff ID / login and PIN.',
-    };
   } catch (err) {
     return { success: false, error: formatAuthError(err) };
   }
@@ -441,18 +557,13 @@ export async function signOutAuth(): Promise<void> {
 // SECURE REAL-TIME BOOKINGS SYNCHRONIZATION
 // -------------------------------------------------------------
 
-/**
- * Real-time Bookings Sync that strictly respects Firestore RBAC rules.
- * Does NOT auto-seed sample dummy data into live production databases.
- */
 export function subscribeBookings(
   callback: (bookings: Booking[]) => void,
   fallbackInitial: Booking[],
-  userRole?: 'customer' | 'agent' | 'admin' | null
+  userRole?: AppRole | null
 ): () => void {
   const currentUser = auth.currentUser;
 
-  // If user is unauthenticated, return offline preview data without querying or writing to Firestore
   if (!currentUser) {
     callback(fallbackInitial);
     return () => {};
@@ -461,21 +572,25 @@ export function subscribeBookings(
   try {
     let q;
     if (userRole === 'customer') {
-      // Customer sees only their own bookings
-      q = query(collection(db, 'bookings'), where('customer_id', '==', currentUser.uid));
-    } else if (userRole === 'agent') {
-      // Agent sees jobs assigned to them
-      q = query(collection(db, 'bookings'), where('assigned_agent_id', '==', currentUser.uid));
+      q = query(
+        collection(db, 'bookings'),
+        where('customer_id', '==', currentUser.uid),
+        limit(100)
+      );
+    } else if (userRole === 'agent' || userRole === 'mechanic' || userRole === 'delivery') {
+      q = query(
+        collection(db, 'bookings'),
+        where('assigned_agent_id', '==', currentUser.uid),
+        limit(100)
+      );
     } else {
-      // Admin / Staff or general query
-      q = collection(db, 'bookings');
+      q = query(collection(db, 'bookings'), limit(100));
     }
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
         if (snapshot.empty) {
-          // If Firestore returns empty results for this user, do not pollute database
           callback([]);
         } else {
           const loaded: Booking[] = [];
@@ -521,8 +636,8 @@ function stripUndefined<T>(val: T): T {
     return val.map((item) => stripUndefined(item)) as unknown as T;
   }
   if (typeof val === 'object' && !(val instanceof Date)) {
-    const cleaned: Record<string, any> = {};
-    for (const [k, v] of Object.entries(val as Record<string, any>)) {
+    const cleaned: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
       if (v !== undefined) {
         cleaned[k] = stripUndefined(v);
       }
@@ -532,10 +647,9 @@ function stripUndefined<T>(val: T): T {
   return val;
 }
 
-/**
- * Save a newly created booking with explicit success/failure return
- */
-export async function saveBookingToFirestore(booking: Booking): Promise<{ success: boolean; error?: string }> {
+export async function saveBookingToFirestore(
+  booking: Booking
+): Promise<{ success: boolean; error?: string }> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     return {
@@ -562,9 +676,6 @@ export async function saveBookingToFirestore(booking: Booking): Promise<{ succes
   }
 }
 
-/**
- * Update an existing booking with explicit success/failure return
- */
 export async function updateBookingInFirestore(
   bookingId: string,
   updates: Partial<Booking>

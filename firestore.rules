@@ -2,14 +2,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // -------------------------------------------------------------
-    // Global Default Deny
+    // 1. Global Default Deny
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
     }
 
     // -------------------------------------------------------------
-    // Security Helper Functions
+    // 2. Hardened Identity & Validation Primitives
     // -------------------------------------------------------------
     function isSignedIn() {
       return request.auth != null;
@@ -20,7 +20,10 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string &&
+             id.size() > 0 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -31,191 +34,534 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // Trusted staff or admin role verification (never client-supplied)
-    function isStaff() {
-      return isSignedIn() && (
-        request.auth.token.get('role', '') in ['admin', 'agent', 'staff'] ||
-        exists(/databases/$(database)/documents/staff_roles/$(request.auth.uid))
-      );
+    function staffRolePath(uid) {
+      return /databases/$(database)/documents/staff_roles/$(uid);
     }
 
+    function hasActiveStaffRole() {
+      return isSignedIn() &&
+             exists(staffRolePath(request.auth.uid)) &&
+             get(staffRolePath(request.auth.uid)).data.active == true;
+    }
+
+    function getStaffRole() {
+      return get(staffRolePath(request.auth.uid)).data.role;
+    }
+
+    // Strict DB-backed RBAC (zero hardcoded email addresses, zero client claims)
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.get('role', '') == 'admin' ||
-        (exists(/databases/$(database)/documents/staff_roles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/staff_roles/$(request.auth.uid)).data.get('role', '') == 'admin')
-      );
+      return hasActiveStaffRole() && getStaffRole() == 'admin';
+    }
+
+    function isMechanic() {
+      return hasActiveStaffRole() && getStaffRole() in ['mechanic', 'agent'];
+    }
+
+    function isDeliveryAgent() {
+      return hasActiveStaffRole() && getStaffRole() == 'delivery';
     }
 
     // -------------------------------------------------------------
-    // Schema Validation Helpers
+    // 3. Entity Validation Blueprints
     // -------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role']) &&
+             data.keys().hasOnly([
+               'id', 'name', 'email', 'phone', 'role',
+               'default_address', 'default_vehicle', 'fuel_type',
+               'membership_tier', 'member_since', 'createdAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+             data.role in ['customer', 'mechanic', 'delivery', 'agent', 'admin'] &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('default_address' in data) || (data.default_address is string && data.default_address.size() <= 300)) &&
+             (!('default_vehicle' in data) || (data.default_vehicle is string && data.default_vehicle.size() <= 200)) &&
+             (!('fuel_type' in data) || data.fuel_type in ['Petrol', 'Diesel', 'CNG', 'Hybrid', 'Electric']) &&
+             (!('membership_tier' in data) || (data.membership_tier is string && data.membership_tier.size() <= 80)) &&
+             (!('member_since' in data) || (data.member_since is string && data.member_since.size() <= 60)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidStaffRole(data) {
+      return data.keys().hasAll(['id', 'staffId', 'role', 'active']) &&
+             data.keys().hasOnly([
+               'id', 'staffId', 'loginId', 'role', 'active', 'name', 'email', 'phone',
+               'vehicleSpecialty', 'specializations', 'cityZone', 'bay_unit',
+               'assigned_hub', 'payoutRate', 'isLoggedIn', 'dutyStatus',
+               'lastLoginAt', 'lastLogoutAt', 'createdAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.staffId is string && data.staffId.size() > 0 && data.staffId.size() <= 40 &&
+             data.role in ['admin', 'mechanic', 'delivery', 'agent'] &&
+             data.active is bool &&
+             (!('loginId' in data) || (data.loginId is string && data.loginId.size() <= 160)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('vehicleSpecialty' in data) || data.vehicleSpecialty in ['2-Wheeler', '4-Wheeler', 'Both']) &&
+             (!('specializations' in data) || (data.specializations is list && data.specializations.size() <= 15 && (data.specializations.size() == 0 || data.specializations[0] is string))) &&
+             (!('cityZone' in data) || (data.cityZone is string && data.cityZone.size() <= 120)) &&
+             (!('bay_unit' in data) || (data.bay_unit is string && data.bay_unit.size() <= 120)) &&
+             (!('assigned_hub' in data) || (data.assigned_hub is string && data.assigned_hub.size() <= 120)) &&
+             (!('payoutRate' in data) || (data.payoutRate is number && data.payoutRate >= 0 && data.payoutRate <= 1000000)) &&
+             (!('isLoggedIn' in data) || data.isLoggedIn is bool) &&
+             (!('dutyStatus' in data) || data.dutyStatus in ['On Duty', 'En Route', 'On Break', 'Off Duty']) &&
+             (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64)) &&
+             (!('lastLogoutAt' in data) || (data.lastLogoutAt is string && data.lastLogoutAt.size() <= 64)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
     function isValidBooking(data) {
-      return data.id is string && data.id.size() <= 64 &&
+      return data.keys().hasAll(['id', 'customer_id', 'customer_name', 'phone', 'vehicle', 'status']) &&
+             data.keys().hasOnly([
+               'id', 'customer_id', 'customer_name', 'phone', 'address', 'vehicle',
+               'vehicle_type', 'fuel_type', 'service_type', 'preferred_date',
+               'preferred_time', 'problem_description', 'status', 'inspection_date',
+               'inspection_time', 'estimated_completion', 'issue_note',
+               'assigned_agent_id', 'assigned_agent', 'bay_unit', 'allocated_zone',
+               'cost_items', 'photos', 'telemetry', 'warranty', 'payment_method',
+               'signoff_signature', 'customer_approved', 'mechanic_accepted',
+               'payment_status', 'delivery_confirmed', 'cancelled_by',
+               'cancellation_reason', 'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.customer_id is string && data.customer_id.size() > 0 && data.customer_id.size() <= 128 &&
              data.customer_name is string && data.customer_name.size() > 0 && data.customer_name.size() <= 120 &&
              data.phone is string && data.phone.size() > 0 && data.phone.size() <= 40 &&
              data.vehicle is string && data.vehicle.size() > 0 && data.vehicle.size() <= 200 &&
-             data.status in ['Requested', 'Inspection booked', 'Estimate shared', 'In progress', 'Ready for delivery', 'Completed', 'Cancelled'];
+             data.status in [
+               'Requested', 'Inspection booked', 'Estimate shared',
+               'In progress', 'Ready for delivery', 'Completed', 'Cancelled'
+             ] &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('vehicle_type' in data) || data.vehicle_type in ['2-Wheeler', '4-Wheeler']) &&
+             (!('fuel_type' in data) || data.fuel_type in ['Petrol', 'Diesel', 'CNG', 'Hybrid', 'Electric']) &&
+             (!('service_type' in data) || (data.service_type is string && data.service_type.size() <= 60)) &&
+             (!('preferred_date' in data) || (data.preferred_date is string && data.preferred_date.size() <= 60)) &&
+             (!('preferred_time' in data) || (data.preferred_time is string && data.preferred_time.size() <= 60)) &&
+             (!('problem_description' in data) || (data.problem_description is string && data.problem_description.size() <= 1000)) &&
+             (!('inspection_date' in data) || (data.inspection_date is string && data.inspection_date.size() <= 60)) &&
+             (!('inspection_time' in data) || (data.inspection_time is string && data.inspection_time.size() <= 60)) &&
+             (!('estimated_completion' in data) || (data.estimated_completion is string && data.estimated_completion.size() <= 100)) &&
+             (!('issue_note' in data) || (data.issue_note is string && data.issue_note.size() <= 1000)) &&
+             (!('assigned_agent_id' in data) || (data.assigned_agent_id is string && data.assigned_agent_id.size() <= 128)) &&
+             (!('assigned_agent' in data) || (data.assigned_agent is string && data.assigned_agent.size() <= 120)) &&
+             (!('bay_unit' in data) || (data.bay_unit is string && data.bay_unit.size() <= 120)) &&
+             (!('allocated_zone' in data) || (data.allocated_zone is string && data.allocated_zone.size() <= 100)) &&
+             (!('cost_items' in data) || (data.cost_items is list && data.cost_items.size() <= 60 && (data.cost_items.size() == 0 || data.cost_items[0] is map))) &&
+             (!('photos' in data) || (data.photos is list && data.photos.size() <= 20 && (data.photos.size() == 0 || data.photos[0] is map))) &&
+             (!('telemetry' in data) || data.telemetry is map) &&
+             (!('warranty' in data) || data.warranty is map) &&
+             (!('payment_method' in data) || data.payment_method == 'CashOnDelivery') &&
+             (!('signoff_signature' in data) || (data.signoff_signature is string && data.signoff_signature.size() <= 200)) &&
+             (!('customer_approved' in data) || data.customer_approved is bool) &&
+             (!('mechanic_accepted' in data) || data.mechanic_accepted is bool) &&
+             (!('delivery_confirmed' in data) || data.delivery_confirmed is bool) &&
+             (!('payment_status' in data) || data.payment_status in ['Pending', 'Paid']) &&
+             (!('cancelled_by' in data) || (data.cancelled_by is string && data.cancelled_by.size() <= 120)) &&
+             (!('cancellation_reason' in data) || (data.cancellation_reason is string && data.cancellation_reason.size() <= 300)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
-    function isValidUserProfile(data) {
-      return data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
-             data.email is string && data.email.size() <= 120 &&
-             data.role in ['customer', 'agent', 'admin'];
+    function isValidPartOrder(data) {
+      return data.keys().hasAll(['id', 'customer_id', 'customer_name', 'status', 'totalAmount']) &&
+             data.keys().hasOnly([
+               'id', 'customer_id', 'customer_name', 'phone', 'delivery_address',
+               'delivery_zone', 'vehicle_target', 'items', 'subtotal', 'deliveryFee',
+               'totalAmount', 'paymentMethod', 'paymentStatus', 'status', 'orderDate',
+               'estimatedDelivery', 'assigned_agent', 'assigned_agent_id', 'bay_unit',
+               'trackingNumber', 'currentStepIndex', 'deliveryNotes', 'updatedAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.customer_id is string && data.customer_id.size() > 0 && data.customer_id.size() <= 128 &&
+             data.customer_name is string && data.customer_name.size() > 0 && data.customer_name.size() <= 120 &&
+             data.status in ['Order Placed', 'QC & Packing', 'Out for Delivery', 'Delivered', 'Cancelled'] &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('delivery_address' in data) || (data.delivery_address is string && data.delivery_address.size() <= 300)) &&
+             (!('delivery_zone' in data) || (data.delivery_zone is string && data.delivery_zone.size() <= 100)) &&
+             (!('vehicle_target' in data) || (data.vehicle_target is string && data.vehicle_target.size() <= 160)) &&
+             (!('items' in data) || (data.items is list && data.items.size() <= 30 && (data.items.size() == 0 || data.items[0] is map))) &&
+             (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0)) &&
+             (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0)) &&
+             (!('paymentMethod' in data) || data.paymentMethod == 'Cash on Delivery') &&
+             (!('paymentStatus' in data) || data.paymentStatus in ['Pending', 'Paid']) &&
+             (!('orderDate' in data) || (data.orderDate is string && data.orderDate.size() <= 60)) &&
+             (!('estimatedDelivery' in data) || (data.estimatedDelivery is string && data.estimatedDelivery.size() <= 100)) &&
+             (!('assigned_agent_id' in data) || (data.assigned_agent_id is string && data.assigned_agent_id.size() <= 128)) &&
+             (!('assigned_agent' in data) || (data.assigned_agent is string && data.assigned_agent.size() <= 120)) &&
+             (!('bay_unit' in data) || (data.bay_unit is string && data.bay_unit.size() <= 120)) &&
+             (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 60)) &&
+             (!('currentStepIndex' in data) || (data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex <= 5)) &&
+             (!('deliveryNotes' in data) || (data.deliveryNotes is string && data.deliveryNotes.size() <= 300)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidOrderOtp(data) {
+      return data.keys().hasAll(['id', 'orderId', 'customer_id', 'otpCode']) &&
+             data.keys().hasOnly(['id', 'orderId', 'customer_id', 'otpCode', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.orderId is string && data.orderId.size() > 0 && data.orderId.size() <= 64 &&
+             data.customer_id is string && data.customer_id.size() > 0 && data.customer_id.size() <= 128 &&
+             data.otpCode is string && data.otpCode.matches('^[0-9]{4,6}$') &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['id', 'agentId', 'date', 'status']) &&
+             data.keys().hasOnly([
+               'id', 'agentId', 'agentName', 'agentType', 'cityZone',
+               'date', 'checkInTime', 'checkOutTime', 'status', 'notes'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.agentId is string && data.agentId.size() > 0 && data.agentId.size() <= 128 &&
+             data.date is string && data.date.size() <= 20 &&
+             data.status in ['Present', 'Half Day', 'Absent', 'On Leave'] &&
+             (!('agentName' in data) || (data.agentName is string && data.agentName.size() <= 120)) &&
+             (!('agentType' in data) || data.agentType in ['mechanic', 'delivery']) &&
+             (!('cityZone' in data) || (data.cityZone is string && data.cityZone.size() <= 100)) &&
+             (!('checkInTime' in data) || (data.checkInTime is string && data.checkInTime.size() <= 30)) &&
+             (!('checkOutTime' in data) || (data.checkOutTime is string && data.checkOutTime.size() <= 30)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 250));
+    }
+
+    function isValidPayout(data) {
+      return data.keys().hasAll(['id', 'agentId', 'amount', 'status']) &&
+             data.keys().hasOnly([
+               'id', 'agentId', 'agentName', 'agentType', 'amount', 'jobsCount',
+               'periodLabel', 'paymentMethod', 'referenceId', 'paidAt', 'status', 'notes'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.agentId is string && data.agentId.size() > 0 && data.agentId.size() <= 128 &&
+             data.amount is number && data.amount >= 0 &&
+             data.status in ['Paid', 'Pending'] &&
+             (!('agentName' in data) || (data.agentName is string && data.agentName.size() <= 120)) &&
+             (!('agentType' in data) || data.agentType in ['mechanic', 'delivery']) &&
+             (!('jobsCount' in data) || (data.jobsCount is number && data.jobsCount >= 0)) &&
+             (!('periodLabel' in data) || (data.periodLabel is string && data.periodLabel.size() <= 80)) &&
+             (!('paymentMethod' in data) || data.paymentMethod in ['UPI', 'Bank Transfer', 'Cash']) &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 80)) &&
+             (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 60)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 250));
     }
 
     function isValidCatalogModel(data) {
-      return data.brand is string && data.brand.size() <= 100 &&
-             data.model is string && data.model.size() <= 100 &&
-             data.segment is string && data.segment.size() <= 50;
+      return data.keys().hasAll(['brand', 'model', 'segment']) &&
+             data.keys().hasOnly([
+               'id', 'brand', 'model', 'years', 'segment',
+               'vehicleType', 'defaultRegPrefix', 'defaultPlate', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 100 &&
+             data.model is string && data.model.size() > 0 && data.model.size() <= 100 &&
+             data.segment is string && data.segment.size() > 0 && data.segment.size() <= 50 &&
+             (!('years' in data) || (data.years is list && data.years.size() <= 40 && (data.years.size() == 0 || data.years[0] is number))) &&
+             (!('vehicleType' in data) || data.vehicleType in ['2-Wheeler', '4-Wheeler']) &&
+             (!('defaultRegPrefix' in data) || (data.defaultRegPrefix is string && data.defaultRegPrefix.size() <= 30)) &&
+             (!('defaultPlate' in data) || (data.defaultPlate is string && data.defaultPlate.size() <= 30)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidCatalogPart(data) {
-      return data.id is string && data.id.size() <= 64 &&
-             data.name is string && data.name.size() <= 150 &&
-             data.category is string && data.category.size() <= 100;
+      return data.keys().hasAll(['id', 'name', 'category']) &&
+             data.keys().hasOnly([
+               'id', 'name', 'category', 'partNumberPattern', 'pricesBySegment',
+               'description', 'vehicleType', 'specificBrand', 'specificModel',
+               'specificYear', 'specificSegment', 'customPrice', 'updatedAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 150 &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 100 &&
+             (!('partNumberPattern' in data) || (data.partNumberPattern is string && data.partNumberPattern.size() <= 80)) &&
+             (!('pricesBySegment' in data) || data.pricesBySegment is map) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('vehicleType' in data) || data.vehicleType in ['2-Wheeler', '4-Wheeler', 'All']) &&
+             (!('specificBrand' in data) || (data.specificBrand is string && data.specificBrand.size() <= 100)) &&
+             (!('specificModel' in data) || (data.specificModel is string && data.specificModel.size() <= 100)) &&
+             (!('specificYear' in data) || data.specificYear is number) &&
+             (!('specificSegment' in data) || (data.specificSegment is string && data.specificSegment.size() <= 50)) &&
+             (!('customPrice' in data) || (data.customPrice is number && data.customPrice >= 0)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidCatalogService(data) {
-      return data.id is string && data.id.size() <= 64 &&
-             data.name is string && data.name.size() <= 150 &&
-             data.category is string && data.category.size() <= 100;
+      return data.keys().hasAll(['id', 'name', 'category']) &&
+             data.keys().hasOnly([
+               'id', 'name', 'category', 'laborHours', 'serviceCode', 'pricesBySegment',
+               'description', 'vehicleType', 'specificBrand', 'specificModel',
+               'specificYear', 'specificSegment', 'customPrice', 'updatedAt'
+             ]) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 150 &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 100 &&
+             (!('laborHours' in data) || (data.laborHours is number && data.laborHours >= 0 && data.laborHours <= 100)) &&
+             (!('serviceCode' in data) || (data.serviceCode is string && data.serviceCode.size() <= 80)) &&
+             (!('pricesBySegment' in data) || data.pricesBySegment is map) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('vehicleType' in data) || data.vehicleType in ['2-Wheeler', '4-Wheeler', 'All']) &&
+             (!('specificBrand' in data) || (data.specificBrand is string && data.specificBrand.size() <= 100)) &&
+             (!('specificModel' in data) || (data.specificModel is string && data.specificModel.size() <= 100)) &&
+             (!('specificYear' in data) || data.specificYear is number) &&
+             (!('specificSegment' in data) || (data.specificSegment is string && data.specificSegment.size() <= 50)) &&
+             (!('customPrice' in data) || (data.customPrice is number && data.customPrice >= 0)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     // -------------------------------------------------------------
-    // User Profiles (/users/{userId})
+    // 4. User Profiles (/users/{userId}) - Strict PII Isolation
     // -------------------------------------------------------------
     match /users/{userId} {
-      // User can read their own profile; staff can read for support/dispatch
-      allow get: if isOwner(userId) || isStaff();
-      // Listing all users is restricted strictly to staff
-      allow list: if isStaff();
-      // Self-registration: Customers can only register with 'customer' role
-      allow create: if isOwner(userId) &&
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
                        isValidUserProfile(incoming()) &&
                        incoming().id == userId &&
-                       (incoming().role == 'customer' || isAdmin());
-      // Updates: Cannot self-escalate role without admin privileges
-      allow update: if (isOwner(userId) &&
-                        isValidUserProfile(incoming()) &&
-                        incoming().id == userId &&
-                        incoming().role == existing().role) ||
-                       isAdmin();
-      // Deletions: Admin only
-      allow delete: if isAdmin();
-    }
-
-    // -------------------------------------------------------------
-    // Server-Authoritative Staff Roles (/staff_roles/{userId})
-    // -------------------------------------------------------------
-    match /staff_roles/{userId} {
-      allow get: if isOwner(userId) || isStaff();
-      allow list: if isStaff();
-      allow create, update, delete: if isAdmin();
-    }
-
-    // -------------------------------------------------------------
-    // Bookings Collection (/bookings/{bookingId})
-    // -------------------------------------------------------------
-    match /bookings/{bookingId} {
-      // READ: Customer can only read their own bookings;
-      // Agent can only read jobs assigned to them;
-      // Staff / Ops can read all.
-      allow get: if isSignedIn() && (
-        resource.data.get('customer_id', '') == request.auth.uid ||
-        resource.data.get('assigned_agent_id', '') == request.auth.uid ||
-        isStaff()
-      );
-
-      // LIST: Query must be filtered by customer_id == auth.uid for customers,
-      // or assigned_agent_id == auth.uid for agents, or full list for staff.
-      allow list: if isSignedIn() && (
-        resource.data.get('customer_id', '') == request.auth.uid ||
-        resource.data.get('assigned_agent_id', '') == request.auth.uid ||
-        isStaff()
-      );
-
-      // CREATE: Authenticated customer can create their own booking with initial state,
-      // or authorized staff can dispatch a booking.
-      allow create: if isSignedIn() &&
-                       isValidId(bookingId) &&
-                       isValidBooking(incoming()) &&
                        (
-                         // Customer booking their vehicle:
-                         (
-                           incoming().get('customer_id', '') == request.auth.uid &&
-                           incoming().status == 'Requested' &&
-                           incoming().get('customer_approved', false) == false &&
-                           incoming().get('payment_status', 'Pending') == 'Pending'
-                         ) ||
-                         // Authorized staff creating booking:
-                         isStaff()
+                         (isOwner(userId) && incoming().role == 'customer') ||
+                         isAdmin()
                        );
 
-      // UPDATE: Role-based state modifications:
-      // - Customer can only approve estimate (when Estimate shared), cancel, or update payment
-      // - Customer cannot alter prices, assigned agent, bay unit, or inspection telemetry
-      // - Assigned agent / Staff can update job sheet, diagnosis, status, and telemetry
-      allow update: if isSignedIn() &&
-                       isValidId(bookingId) &&
-                       isValidBooking(incoming()) &&
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().id == existing().id &&
                        (
-                         // 1. Staff or Assigned Agent
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'phone', 'default_address', 'default_vehicle', 'fuel_type'
+                          ])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 5. Authoritative Staff Roles (/staff_roles/{userId})
+    // -------------------------------------------------------------
+    match /staff_roles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) && isValidStaffRole(incoming()) && incoming().id == userId && isAdmin();
+
+      // Active staff can update only their own shift status & check-in timestamps.
+      // Only active admins can modify role, active flag, payoutRate, staffId, or zone.
+      allow update: if isValidId(userId) &&
+                       isValidStaffRole(incoming()) &&
+                       incoming().id == existing().id &&
+                       (
+                         isAdmin() ||
                          (
-                           (resource.data.get('assigned_agent_id', '') == request.auth.uid || isStaff()) &&
-                           incoming().get('customer_id', '') == resource.data.get('customer_id', '') &&
-                           incoming().id == resource.data.id
-                         ) ||
-                         // 2. Customer
-                         (
-                           resource.data.get('customer_id', '') == request.auth.uid &&
-                           incoming().id == resource.data.id &&
-                           incoming().customer_id == resource.data.customer_id &&
-                           incoming().get('assigned_agent', '') == resource.data.get('assigned_agent', '') &&
-                           incoming().get('assigned_agent_id', '') == resource.data.get('assigned_agent_id', '') &&
-                           incoming().get('bay_unit', '') == resource.data.get('bay_unit', '') &&
-                           // Customer CANNOT alter quoted cost items / pricing
-                           incoming().get('cost_items', []) == resource.data.get('cost_items', []) &&
-                           // Valid customer actions:
-                           (
-                             // Approve estimate when estimate has been shared
-                             (resource.data.status == 'Estimate shared' && incoming().customer_approved == true) ||
-                             // Cancel booking prior to completion
-                             (incoming().status == 'Cancelled' && resource.data.status != 'Completed') ||
-                             // Settle pending payment
-                             (incoming().payment_status in ['Pending', 'Paid'])
-                           )
+                           isOwner(userId) &&
+                           hasActiveStaffRole() &&
+                           incoming().role == existing().role &&
+                           incoming().active == existing().active &&
+                           incoming().staffId == existing().staffId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'isLoggedIn', 'dutyStatus', 'lastLoginAt', 'lastLogoutAt'
+                           ])
                          )
                        );
 
-      // DELETE: Only authorized admin can purge bookings
-      allow delete: if isAdmin();
+      allow delete: if isValidId(userId) && isAdmin();
     }
 
     // -------------------------------------------------------------
-    // Vehicle & Parts Catalogs (Public Read, Staff Write)
+    // 6. Bookings (/bookings/{bookingId})
+    // -------------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().customer_id == request.auth.uid ||
+        (isMechanic() && existing().assigned_agent_id == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid ||
+        (isMechanic() && resource.data.assigned_agent_id == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       incoming().id == bookingId &&
+                       (
+                         (incoming().customer_id == request.auth.uid &&
+                          incoming().status == 'Requested' &&
+                          (!('assigned_agent_id' in incoming()) || incoming().assigned_agent_id == '') &&
+                          (!('customer_approved' in incoming()) || incoming().customer_approved == false) &&
+                          (!('payment_method' in incoming()) || incoming().payment_method == 'CashOnDelivery') &&
+                          (!('payment_status' in incoming()) || incoming().payment_status == 'Pending')) ||
+                         (isAdmin() &&
+                          (!('payment_method' in incoming()) || incoming().payment_method == 'CashOnDelivery') &&
+                          (!('payment_status' in incoming()) || incoming().payment_status == 'Pending'))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().customer_id == existing().customer_id &&
+                       (
+                         isAdmin() ||
+                         (!(existing().status in ['Completed', 'Cancelled']) && (
+                           (
+                             isMechanic() &&
+                             existing().assigned_agent_id == request.auth.uid &&
+                             incoming().assigned_agent_id == existing().assigned_agent_id &&
+                             (
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['mechanic_accepted', 'status', 'updatedAt']) &&
+                                incoming().mechanic_accepted == true &&
+                                incoming().status in ['Inspection booked', existing().status]) ||
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['cost_items', 'updatedAt'])) ||
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'mechanic_accepted', 'cancelled_by', 'cancellation_reason', 'updatedAt']) &&
+                                incoming().status == 'Cancelled')
+                             )
+                           ) ||
+                           (
+                             existing().customer_id == request.auth.uid &&
+                             (
+                               (existing().status == 'Estimate shared' &&
+                                incoming().customer_approved == true &&
+                                incoming().diff(existing()).affectedKeys().hasOnly(['customer_approved', 'updatedAt'])) ||
+                               (incoming().status == 'Cancelled' &&
+                                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellation_reason', 'cancelled_by', 'updatedAt']))
+                             )
+                           )
+                         ))
+                       );
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 7. Spare Parts Delivery Orders (/part_orders/{orderId})
+    // -------------------------------------------------------------
+    match /part_orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().customer_id == request.auth.uid ||
+        (isDeliveryAgent() && existing().assigned_agent_id == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid ||
+        (isDeliveryAgent() && resource.data.assigned_agent_id == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidPartOrder(incoming()) &&
+                       incoming().id == orderId &&
+                       (
+                         (incoming().customer_id == request.auth.uid &&
+                          incoming().status == 'Order Placed' &&
+                          (!('paymentMethod' in incoming()) || incoming().paymentMethod == 'Cash on Delivery') &&
+                          (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'Pending') &&
+                          (!('assigned_agent_id' in incoming()) || incoming().assigned_agent_id == '')) ||
+                         (isAdmin() &&
+                          (!('paymentMethod' in incoming()) || incoming().paymentMethod == 'Cash on Delivery') &&
+                          (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'Pending'))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidPartOrder(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().customer_id == existing().customer_id &&
+                       (
+                         isAdmin() ||
+                         (
+                           !(existing().status in ['Delivered', 'Cancelled']) &&
+                           isDeliveryAgent() &&
+                           existing().assigned_agent_id == request.auth.uid &&
+                           incoming().status in ['Out for Delivery', 'Delivered'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'currentStepIndex', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 7b. Customer-Only Handover OTPs (/order_otps/{orderId})
+    // -------------------------------------------------------------
+    match /order_otps/{orderId} {
+      // Strictly readable ONLY by the customer who owns this order (no list, no admin, no delivery agent).
+      allow get: if isValidId(orderId) && isSignedIn() && existing().customer_id == request.auth.uid;
+      allow list: if false;
+      allow create: if isValidId(orderId) &&
+                       isSignedIn() &&
+                       isValidOrderOtp(incoming()) &&
+                       incoming().id == orderId &&
+                       incoming().orderId == orderId &&
+                       incoming().customer_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------
+    // 8. Workforce Attendance & Payouts
+    // -------------------------------------------------------------
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && isSignedIn() && (existing().agentId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.agentId == request.auth.uid || isAdmin());
+      allow create: if isValidId(attendanceId) &&
+                       isValidAttendance(incoming()) &&
+                       incoming().id == attendanceId &&
+                       (
+                         isAdmin() ||
+                         (hasActiveStaffRole() && incoming().agentId == request.auth.uid && incoming().status == 'Present')
+                       );
+      allow update: if isValidId(attendanceId) && isValidAttendance(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isValidId(attendanceId) && isAdmin();
+    }
+
+    match /payouts/{payoutId} {
+      allow get: if isValidId(payoutId) && isSignedIn() && (existing().agentId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.agentId == request.auth.uid || isAdmin());
+      allow create: if isValidId(payoutId) && isValidPayout(incoming()) && incoming().id == payoutId && isAdmin();
+      allow update: if isValidId(payoutId) && isValidPayout(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isValidId(payoutId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 9. Public Catalogs (Public Read, Admin-Only Write)
     // -------------------------------------------------------------
     match /catalog_models/{modelId} {
-      allow get, list: if true;
-      allow create, update, delete: if isStaff();
+      allow get: if isValidId(modelId);
+      allow list: if true;
+      allow create, update: if isValidId(modelId) && isValidCatalogModel(incoming()) && isAdmin();
+      allow delete: if isValidId(modelId) && isAdmin();
     }
 
     match /catalog_parts/{partId} {
-      allow get, list: if true;
-      allow create, update, delete: if isStaff();
+      allow get: if isValidId(partId);
+      allow list: if true;
+      allow create, update: if isValidId(partId) && isValidCatalogPart(incoming()) && isAdmin();
+      allow delete: if isValidId(partId) && isAdmin();
     }
 
     match /catalog_services/{serviceId} {
-      allow get, list: if true;
-      allow create, update, delete: if isStaff();
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow create, update: if isValidId(serviceId) && isValidCatalogService(incoming()) && isAdmin();
+      allow delete: if isValidId(serviceId) && isAdmin();
     }
 
     // -------------------------------------------------------------
-    // Diagnostics / Health Check
+    // 10. Health Check
     // -------------------------------------------------------------
     match /test/{testId} {
-      allow get: if true;
+      allow get: if isValidId(testId);
     }
   }
 }

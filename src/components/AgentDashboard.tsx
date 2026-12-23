@@ -86,8 +86,15 @@ interface AgentDashboardProps {
   attendanceRecords?: AgentAttendanceRecord[];
   payoutRecords?: AgentPayoutRecord[];
   onRefreshWorkforce?: () => Promise<void>;
-  onAllocateBooking?: (bookingId: string, agent: FieldAgentRecord, zone: string) => void;
-  onAllocatePartOrder?: (orderId: string, agent: FieldAgentRecord, zone: string) => void;
+  onAgentsChange?: (agents: FieldAgentRecord[]) => void;
+  onAttendanceChange?: (records: AgentAttendanceRecord[]) => void;
+  onPayoutsChange?: (payouts: AgentPayoutRecord[]) => void;
+  onBookingsChange?: (bookings: Booking[]) => void;
+  onPartOrdersChange?: (orders: PartDeliveryOrder[]) => void;
+  onSessionExpired?: (message?: string) => void;
+  onSwitchToFieldAgent?: () => void;
+  onAllocateBooking?: (bookingId: string, agent: FieldAgentRecord, zone: string) => Promise<void> | void;
+  onAllocatePartOrder?: (orderId: string, agent: FieldAgentRecord, zone: string) => Promise<void> | void;
 }
 
 export function AgentDashboard({
@@ -105,6 +112,13 @@ export function AgentDashboard({
   attendanceRecords = [],
   payoutRecords = [],
   onRefreshWorkforce,
+  onAgentsChange,
+  onAttendanceChange,
+  onPayoutsChange,
+  onBookingsChange,
+  onPartOrdersChange,
+  onSessionExpired,
+  onSwitchToFieldAgent,
   onAllocateBooking,
   onAllocatePartOrder,
 }: AgentDashboardProps) {
@@ -113,7 +127,11 @@ export function AgentDashboard({
   >('service-jobs');
   const onlineAgentsCount = fieldAgents.filter((a) => a.active && a.isLoggedIn).length;
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [kpiFilter, setKpiFilter] = useState<
+    'ALL' | 'OPEN' | 'IN_PROGRESS' | 'DUE_TODAY' | 'AWAITING_PAYMENT'
+  >('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const queueSectionRef = React.useRef<HTMLDivElement | null>(null);
   const [detailClosed, setDetailClosed] = useState<boolean>(false);
   const [catalogModalOpen, setCatalogModalOpen] = useState<boolean>(false);
   const [catalogManagerOpen, setCatalogManagerOpen] = useState<boolean>(false);
@@ -139,7 +157,7 @@ export function AgentDashboard({
       customer_name: '',
       phone: '',
       address: '',
-      vehicle: '2022 Hyundai Creta · KA 01 MJ 2846',
+      vehicle: '2022 Hyundai Creta · TS 09 MJ 2846',
       service_type: 'Repair & service' as Booking['service_type'],
       preferred_date: formatReadableDate(tom),
       preferred_time: '10:00 AM – 12:00 PM',
@@ -153,7 +171,7 @@ export function AgentDashboard({
   const [agentNewBrand, setAgentNewBrand] = useState<string>('Hyundai');
   const [agentNewModel, setAgentNewModel] = useState<string>('Creta');
   const [agentNewYear, setAgentNewYear] = useState<number>(2022);
-  const [agentNewRegPlate, setAgentNewRegPlate] = useState<string>('KA 01 MJ 2846');
+  const [agentNewRegPlate, setAgentNewRegPlate] = useState<string>('TS 09 MJ 2846');
 
   const handleAgentBrandChange = (brand: string) => {
     setAgentNewBrand(brand);
@@ -181,13 +199,13 @@ export function AgentDashboard({
 
   const handleAgentYearChange = (yearNum: number) => {
     setAgentNewYear(yearNum);
-    const formatted = `${yearNum} ${agentNewBrand} ${agentNewModel} · ${agentNewRegPlate.trim() || 'KA 01 MJ 2846'}`;
+    const formatted = `${yearNum} ${agentNewBrand} ${agentNewModel} · ${agentNewRegPlate.trim() || 'TS 09 MJ 2846'}`;
     setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
   };
 
   const handleAgentRegPlateChange = (plateStr: string) => {
     setAgentNewRegPlate(plateStr);
-    const formatted = `${agentNewYear} ${agentNewBrand} ${agentNewModel} · ${plateStr.trim() || 'KA 01 MJ 2846'}`;
+    const formatted = `${agentNewYear} ${agentNewBrand} ${agentNewModel} · ${plateStr.trim() || 'TS 09 MJ 2846'}`;
     setNewBookingForm((prev) => ({ ...prev, vehicle: formatted }));
   };
 
@@ -251,6 +269,13 @@ export function AgentDashboard({
   // Systematic filtering & sorting of service queue
   const filteredBookings = useMemo(() => {
     const list = bookings.filter((b) => {
+      const matchesKpi =
+        kpiFilter === 'ALL' ||
+        (kpiFilter === 'OPEN' && b.status !== 'Completed' && b.status !== 'Cancelled') ||
+        (kpiFilter === 'IN_PROGRESS' && b.status === 'In progress') ||
+        (kpiFilter === 'DUE_TODAY' && b.preferred_date.toLowerCase().includes('today')) ||
+        (kpiFilter === 'AWAITING_PAYMENT' && b.payment_status === 'Pending');
+
       const matchesStatus = statusFilter === 'ALL' || b.status === statusFilter;
       const isBike = b.vehicle_type === '2-Wheeler' || isTwoWheeler(b.vehicle);
       const matchesCategory =
@@ -266,7 +291,7 @@ export function AgentDashboard({
         b.id.toLowerCase().includes(q) ||
         b.address.toLowerCase().includes(q);
 
-      return matchesStatus && matchesCategory && matchesSearch;
+      return matchesKpi && matchesStatus && matchesCategory && matchesSearch;
     });
 
     // Systematic Sorting
@@ -296,22 +321,25 @@ export function AgentDashboard({
       // 'priority' (default systematic operational priority: active & in-progress first)
       const priorityWeights: Record<string, number> = {
         'In progress': 1,
-        'Assigned / En route': 2,
-        'In inspection': 3,
-        'Pending customer approval': 4,
-        'Scheduled': 5,
+        'Ready for delivery': 2,
+        'Estimate shared': 3,
+        'Inspection booked': 4,
+        'Requested': 5,
         'Completed': 6,
+        'Cancelled': 7,
       };
       const aWeight = priorityWeights[a.status] || 99;
       const bWeight = priorityWeights[b.status] || 99;
       if (aWeight !== bWeight) return aWeight - bWeight;
       return a.preferred_date.localeCompare(b.preferred_date);
     });
-  }, [bookings, statusFilter, vehicleCategoryFilter, searchQuery, sortOrder]);
+  }, [bookings, kpiFilter, statusFilter, vehicleCategoryFilter, searchQuery, sortOrder]);
 
   const activeBooking = detailClosed
     ? null
-    : bookings.find((b) => b.id === selectedBookingId) || filteredBookings[0] || bookings[0];
+    : filteredBookings.find((b) => b.id === selectedBookingId) ||
+      filteredBookings[0] ||
+      null;
 
   // Local editable notes & completion synced with activeBooking
   const [noteDraft, setNoteDraft] = useState<string>(activeBooking?.issue_note || '');
@@ -328,7 +356,9 @@ export function AgentDashboard({
   }, [activeBooking?.id]);
 
   // Dynamic KPI metrics
-  const openCount = bookings.filter((b) => b.status !== 'Completed').length;
+  const openCount = bookings.filter(
+    (b) => b.status !== 'Completed' && b.status !== 'Cancelled'
+  ).length;
   const inProgressCount = bookings.filter((b) => b.status === 'In progress').length;
   const dueTodayCount = bookings.filter((b) =>
     b.preferred_date.toLowerCase().includes('today')
@@ -340,6 +370,41 @@ export function AgentDashboard({
         sum + b.cost_items.reduce((itemSum, item) => itemSum + Number(item.amount), 0),
       0
     );
+
+  const handleKpiClick = (
+    target: 'OPEN' | 'IN_PROGRESS' | 'DUE_TODAY' | 'AWAITING_PAYMENT'
+  ) => {
+    setActiveSection('service-jobs');
+    setStatusFilter('ALL');
+    setVehicleCategoryFilter('ALL');
+    setSearchQuery('');
+    setExpandedCardId(null);
+    setKpiFilter((prev) => (prev === target ? 'ALL' : target));
+    setTimeout(() => {
+      queueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
+
+  const resetAllQueueFilters = () => {
+    setKpiFilter('ALL');
+    setStatusFilter('ALL');
+    setVehicleCategoryFilter('ALL');
+    setSearchQuery('');
+  };
+
+  const hasActiveQueueFilters =
+    kpiFilter !== 'ALL' ||
+    statusFilter !== 'ALL' ||
+    vehicleCategoryFilter !== 'ALL' ||
+    searchQuery.trim().length > 0;
+
+  const kpiLabelMap: Record<typeof kpiFilter, string> = {
+    ALL: 'Service requests',
+    OPEN: 'Open bookings',
+    IN_PROGRESS: 'In progress',
+    DUE_TODAY: 'Due today',
+    AWAITING_PAYMENT: 'Awaiting payment',
+  };
 
   const handleSelectCard = (booking: Booking) => {
     setDetailClosed(false);
@@ -424,30 +489,29 @@ export function AgentDashboard({
   return (
     <div className="pb-20">
       {/* HERO STRIP */}
-      <div className="px-6 sm:px-10 py-10 border-b border-[#262626] flex flex-col sm:flex-row sm:items-end justify-between gap-6 bg-[linear-gradient(105deg,rgba(255,122,0,0.09),rgba(163,230,53,0.04)_42%,transparent_65%)]">
+      <div className="px-6 sm:px-10 py-10 border-b border-[#262B34] flex flex-col sm:flex-row sm:items-end justify-between gap-6 bg-[linear-gradient(105deg,rgba(245,166,35,0.09),rgba(229,184,91,0.04)_42%,transparent_65%)]">
         <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-mono-tech text-[10px] tracking-[0.14em] text-[#A3E635] uppercase block">
-              MECHAPRO ADMIN PORTAL · CENTRAL OPERATIONS &amp; WORKFORCE COMMAND
-            </span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#E5B85B] font-medium">
+            <span>Mechamo Admin Portal</span>
             {currentAgent && (
-              <span className="px-2 py-0.5 bg-[#121B0A] text-[#A3E635] border border-[#273B17] font-mono-tech text-[10px]">
-                ADMIN #{currentAgent.staffId} · {currentAgent.bay_unit}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-[#4A5263]">·</span>
+                <span className="text-[#9BA3B0] font-normal">
+                  {currentAgent.staffId} · {currentAgent.bay_unit}
+                </span>
+              </>
             )}
           </div>
           <h1
-            className="font-display font-semibold uppercase text-white mt-3 leading-[0.92]"
-            style={{ fontSize: 'clamp(2.5rem, 4.5vw, 3.75rem)' }}
+            className="font-display font-semibold text-[#F4F5F7] mt-3 leading-[1.06] tracking-tight"
+            style={{ fontSize: 'clamp(2.25rem, 4vw, 3.25rem)' }}
           >
-            Admin Operations <br />
-            <em className="not-italic bg-gradient-to-r from-[#FF7A00] to-[#A3E635] bg-clip-text text-transparent">
-              &amp; Dispatch Portal.
-            </em>
+            Admin operations{' '}
+            <span className="text-[#F5A623]">&amp; dispatch.</span>
           </h1>
-          <p className="text-[#888888] text-xs sm:text-sm mt-4 tabular-nums">
+          <p className="text-[#9BA3B0] text-sm mt-3.5 tabular-nums max-w-2xl">
             {openCount} active vehicle service jobs, {partOrders.length} parts deliveries, and{' '}
-            <strong className="text-[#A3E635]">{onlineAgentsCount}/{fieldAgents.length}</strong> field agents currently logged in.
+            <strong className="text-[#F4F5F7] font-semibold">{onlineAgentsCount}/{fieldAgents.length}</strong> field agents currently logged in.
           </p>
         </div>
 
@@ -456,7 +520,7 @@ export function AgentDashboard({
             <button
               type="button"
               onClick={onLogoutAgent}
-              className="px-3.5 py-3 bg-[#181818] hover:bg-[#222222] border border-[#333333] hover:border-[#FF7A00] text-xs text-[#AAAAAA] hover:text-white font-mono-tech cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-3 bg-[#1B1F26] hover:bg-[#22262E] border border-[#363D4A] hover:border-[#F5A623] text-xs text-[#B0B7C3] hover:text-white font-mono-tech cursor-pointer transition-colors whitespace-nowrap shrink-0"
               title="Sign out of Admin Portal"
             >
               Sign Out ({currentAgent.name.split(' ')[0]})
@@ -467,7 +531,7 @@ export function AgentDashboard({
             type="button"
             data-testid="catalog-manager-btn"
             onClick={() => setCatalogManagerOpen(true)}
-            className="px-4 py-3 bg-[#151515] hover:bg-[#202020] border border-[#2F2F2F] hover:border-[#A3E635] text-[#A3E635] text-xs font-mono-tech uppercase font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="px-4 py-3 bg-[#191C22] hover:bg-[#222730] border border-[#323845] hover:border-[#E5B85B] text-[#E5B85B] text-xs font-mono-tech uppercase font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal size={14} />
             <span>Manage Catalog &amp; Pricing</span>
@@ -482,7 +546,7 @@ export function AgentDashboard({
               setNewBookingError('');
               setNewBookingModalOpen(true);
             }}
-            className="px-5 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
+            className="px-5 py-3 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
           >
             <Plus size={16} />
             <span>+ New Service Booking</span>
@@ -491,16 +555,19 @@ export function AgentDashboard({
       </div>
 
       {/* ADMIN PORTAL SECTION SWITCHER */}
-      <div className="border-b border-[#262626] bg-[#0E0E0E] px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center border border-[#2B2B2B] bg-[#141414] p-1 rounded-sm gap-1">
+      <div className="border-b border-[#262B34] bg-[#101216] px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center border border-[#2D323D] bg-[#181B21] p-1 rounded-sm gap-1">
           <button
             type="button"
             data-testid="agent-tab-service-jobs"
-            onClick={() => setActiveSection('service-jobs')}
+            onClick={() => {
+              setActiveSection('service-jobs');
+              resetAllQueueFilters();
+            }}
             className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeSection === 'service-jobs'
-                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#E5B85B] text-black shadow-xs font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <Wrench size={13} />
@@ -512,8 +579,8 @@ export function AgentDashboard({
             onClick={() => setActiveSection('part-deliveries')}
             className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeSection === 'part-deliveries'
-                ? 'bg-[#FF7A00] text-black shadow-xs font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#F5A623] text-black shadow-xs font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <Package size={13} />
@@ -525,8 +592,8 @@ export function AgentDashboard({
             onClick={() => setActiveSection('job-allocation')}
             className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeSection === 'job-allocation'
-                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#E5B85B] text-black shadow-xs font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <UserCheck size={13} />
@@ -538,8 +605,8 @@ export function AgentDashboard({
             onClick={() => setActiveSection('agents')}
             className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeSection === 'agents'
-                ? 'bg-[#FF7A00] text-black shadow-xs font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#F5A623] text-black shadow-xs font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <Users size={13} />
@@ -551,8 +618,8 @@ export function AgentDashboard({
             onClick={() => setActiveSection('work-ops')}
             className={`px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer min-h-[36px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeSection === 'work-ops'
-                ? 'bg-[#A3E635] text-black shadow-xs font-bold'
-                : 'text-[#888888] hover:text-white'
+                ? 'bg-[#E5B85B] text-black shadow-xs font-bold'
+                : 'text-[#8E96A4] hover:text-white'
             }`}
           >
             <ClipboardList size={13} />
@@ -560,13 +627,13 @@ export function AgentDashboard({
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-mono-tech text-[#888888]">
-          <span className="text-[#CCCCCC]">
+        <div className="flex items-center gap-3 text-xs font-mono-tech text-[#8E96A4]">
+          <span className="text-[#D1D6E0]">
             Command: <strong className="text-white">{currentAgent?.bay_unit || 'Central HQ'}</strong>
           </span>
-          <span className="hidden sm:inline text-[#444444]">|</span>
+          <span className="hidden sm:inline text-[#4A5263]">|</span>
           <span className="hidden sm:inline">
-            Admin: <strong className="text-[#A3E635]">{currentAgent?.name || 'Operations Admin'}</strong>
+            Admin: <strong className="text-[#E5B85B]">{currentAgent?.name || 'Operations Admin'}</strong>
           </span>
         </div>
       </div>
@@ -594,91 +661,147 @@ export function AgentDashboard({
           bookings={bookings}
           partOrders={partOrders}
           onRefreshWorkforce={onRefreshWorkforce || (async () => {})}
+          onAgentsChange={onAgentsChange}
+          onAttendanceChange={onAttendanceChange}
+          onPayoutsChange={onPayoutsChange}
+          onBookingsChange={onBookingsChange}
+          onPartOrdersChange={onPartOrdersChange}
+          onSessionExpired={onSessionExpired}
+          onOpenAllocation={() => setActiveSection('job-allocation')}
+          onSwitchToFieldAgent={onSwitchToFieldAgent}
           onAllocateBooking={onAllocateBooking || (() => {})}
           onAllocatePartOrder={onAllocatePartOrder || (() => {})}
         />
       ) : (
         <>
-          {/* 4-COLUMN METRICS BAR */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#262626] divide-y sm:divide-y-0 sm:divide-x divide-[#262626] bg-[#0E0E0E]">
-        <div
-          data-testid="metric-open-bookings"
-          className="px-6 sm:px-8 py-5 flex items-center gap-4"
-        >
-          <div className="w-9 h-9 bg-[#24160A] text-[#FF7A00] grid place-items-center shrink-0">
-            <Calendar size={18} />
-          </div>
-          <div>
-            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
-              {String(openCount).padStart(2, '0')}
-            </strong>
-            <span className="block text-[11px] text-[#777777] mt-0.5">Open bookings</span>
-          </div>
-        </div>
+          {/* 4-COLUMN INTERACTIVE METRICS BAR */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#262B34] divide-y sm:divide-y-0 sm:divide-x divide-[#262B34] bg-[#101216]">
+            <button
+              type="button"
+              data-testid="metric-open-bookings"
+              onClick={() => handleKpiClick('OPEN')}
+              aria-pressed={kpiFilter === 'OPEN'}
+              className={`px-6 sm:px-8 py-5 flex items-center gap-4 text-left transition-colors cursor-pointer ${
+                kpiFilter === 'OPEN'
+                  ? 'bg-[#1F190E] ring-1 ring-inset ring-[#F5A623]'
+                  : 'hover:bg-[#191C22]'
+              }`}
+            >
+              <div className="w-9 h-9 bg-[#1F190E] text-[#F5A623] grid place-items-center shrink-0">
+                <Calendar size={18} />
+              </div>
+              <div>
+                <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+                  {String(openCount).padStart(2, '0')}
+                </strong>
+                <span className="block text-[11px] text-[#7C8594] mt-0.5">
+                  Open bookings{kpiFilter === 'OPEN' ? ' · Filtered' : ''}
+                </span>
+              </div>
+            </button>
 
-        <div
-          data-testid="metric-in-progress"
-          className="px-6 sm:px-8 py-5 flex items-center gap-4"
-        >
-          <div className="w-9 h-9 bg-[#241A08] text-[#FF9E00] grid place-items-center shrink-0">
-            <Wrench size={18} />
-          </div>
-          <div>
-            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
-              {String(inProgressCount).padStart(2, '0')}
-            </strong>
-            <span className="block text-[11px] text-[#777777] mt-0.5">In progress</span>
-          </div>
-        </div>
+            <button
+              type="button"
+              data-testid="metric-in-progress"
+              onClick={() => handleKpiClick('IN_PROGRESS')}
+              aria-pressed={kpiFilter === 'IN_PROGRESS'}
+              className={`px-6 sm:px-8 py-5 flex items-center gap-4 text-left transition-colors cursor-pointer ${
+                kpiFilter === 'IN_PROGRESS'
+                  ? 'bg-[#1F190E] ring-1 ring-inset ring-[#FBBF24]'
+                  : 'hover:bg-[#191C22]'
+              }`}
+            >
+              <div className="w-9 h-9 bg-[#1F190E] text-[#FBBF24] grid place-items-center shrink-0">
+                <Wrench size={18} />
+              </div>
+              <div>
+                <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+                  {String(inProgressCount).padStart(2, '0')}
+                </strong>
+                <span className="block text-[11px] text-[#7C8594] mt-0.5">
+                  In progress{kpiFilter === 'IN_PROGRESS' ? ' · Filtered' : ''}
+                </span>
+              </div>
+            </button>
 
-        <div
-          data-testid="metric-due-today"
-          className="px-6 sm:px-8 py-5 flex items-center gap-4"
-        >
-          <div className="w-9 h-9 bg-[#1B2611] text-[#A3E635] grid place-items-center shrink-0">
-            <Clock size={18} />
-          </div>
-          <div>
-            <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
-              {String(dueTodayCount).padStart(2, '0')}
-            </strong>
-            <span className="block text-[11px] text-[#777777] mt-0.5">Due today</span>
-          </div>
-        </div>
+            <button
+              type="button"
+              data-testid="metric-due-today"
+              onClick={() => handleKpiClick('DUE_TODAY')}
+              aria-pressed={kpiFilter === 'DUE_TODAY'}
+              className={`px-6 sm:px-8 py-5 flex items-center gap-4 text-left transition-colors cursor-pointer ${
+                kpiFilter === 'DUE_TODAY'
+                  ? 'bg-[#1B1810] ring-1 ring-inset ring-[#E5B85B]'
+                  : 'hover:bg-[#191C22]'
+              }`}
+            >
+              <div className="w-9 h-9 bg-[#1B1810] text-[#E5B85B] grid place-items-center shrink-0">
+                <Clock size={18} />
+              </div>
+              <div>
+                <strong className="block font-display text-2xl font-semibold text-white tabular-nums">
+                  {String(dueTodayCount).padStart(2, '0')}
+                </strong>
+                <span className="block text-[11px] text-[#7C8594] mt-0.5">
+                  Due today{kpiFilter === 'DUE_TODAY' ? ' · Filtered' : ''}
+                </span>
+              </div>
+            </button>
 
-        <div
-          data-testid="metric-awaiting-payment"
-          className="px-6 sm:px-8 py-5 flex items-center gap-4"
-        >
-          <div className="w-9 h-9 bg-[#24160A] text-[#FF7A00] grid place-items-center shrink-0">
-            <CreditCard size={18} />
+            <button
+              type="button"
+              data-testid="metric-awaiting-payment"
+              onClick={() => handleKpiClick('AWAITING_PAYMENT')}
+              aria-pressed={kpiFilter === 'AWAITING_PAYMENT'}
+              className={`px-6 sm:px-8 py-5 flex items-center gap-4 text-left transition-colors cursor-pointer ${
+                kpiFilter === 'AWAITING_PAYMENT'
+                  ? 'bg-[#1B1810] ring-1 ring-inset ring-[#E5B85B]'
+                  : 'hover:bg-[#191C22]'
+              }`}
+            >
+              <div className="w-9 h-9 bg-[#1F190E] text-[#F5A623] grid place-items-center shrink-0">
+                <CreditCard size={18} />
+              </div>
+              <div>
+                <strong className="block font-display text-2xl font-semibold text-[#E5B85B] tabular-nums">
+                  {formatINR(awaitingPaymentTotal)}
+                </strong>
+                <span className="block text-[11px] text-[#7C8594] mt-0.5">
+                  Awaiting payment{kpiFilter === 'AWAITING_PAYMENT' ? ' · Filtered' : ''}
+                </span>
+              </div>
+            </button>
           </div>
-          <div>
-            <strong className="block font-display text-2xl font-semibold text-[#A3E635] tabular-nums">
-              {formatINR(awaitingPaymentTotal)}
-            </strong>
-            <span className="block text-[11px] text-[#777777] mt-0.5">Awaiting payment</span>
-          </div>
-        </div>
-      </div>
 
       {/* DASHBOARD SPLIT GRID: ACTIVE QUEUE LIST + BOOKING DETAIL PANEL */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
+      <div ref={queueSectionRef} className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px] scroll-mt-16">
         {/* LEFT COLUMN: ACTIVE QUEUE */}
         <div
           className={`${
             activeBooking ? 'lg:col-span-5' : 'lg:col-span-12'
-          } border-b lg:border-b-0 lg:border-r border-[#262626] p-6 sm:p-8`}
+          } border-b lg:border-b-0 lg:border-r border-[#262B34] p-6 sm:p-8`}
         >
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <span className="font-mono-tech text-[10px] tracking-[0.12em] text-[#FF7A00] uppercase block">
+                <span className="font-mono-tech text-[10px] tracking-[0.12em] text-[#F5A623] uppercase block">
                   SYSTEMATIC QUEUE · LIVE SERVICE CONSOLE
                 </span>
-                <h2 className="font-display text-2xl font-semibold text-white mt-1">
-                  Service requests ({filteredBookings.length})
-                </h2>
+                <div className="flex flex-wrap items-center gap-2.5 mt-1">
+                  <h2 className="font-display text-2xl font-semibold text-white">
+                    {kpiLabelMap[kpiFilter]} ({filteredBookings.length})
+                  </h2>
+                  {hasActiveQueueFilters && (
+                    <button
+                      type="button"
+                      data-testid="reset-queue-filters-btn"
+                      onClick={resetAllQueueFilters}
+                      className="px-2 py-1 border border-[#3F4756] hover:border-[#F5A623] bg-[#1A1D23] text-[10px] font-mono-tech uppercase text-[#D1D6E0] hover:text-white cursor-pointer"
+                    >
+                      Show all ({bookings.length})
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Status & Search Controls */}
@@ -686,9 +809,12 @@ export function AgentDashboard({
                 <select
                   data-testid="filter-bookings-button"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setKpiFilter('ALL');
+                  }}
                   aria-label="Filter bookings by status"
-                  className="border border-[#2A2A2A] bg-[#111111] text-[#BBBBBB] px-3 py-2 text-xs outline-none focus:border-[#FF7A00] cursor-pointer"
+                  className="border border-[#2C313C] bg-[#14161A] text-[#C5CBD6] px-3 py-2 text-xs outline-none focus:border-[#F5A623] cursor-pointer"
                 >
                   <option value="ALL">All status ({bookings.length})</option>
                   {STATUS_STEPS.map((s) => (
@@ -708,14 +834,14 @@ export function AgentDashboard({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search vehicle, customer, ID..."
-                    className="border border-[#2A2A2A] bg-[#111111] text-white pl-8 pr-3 py-2 text-xs w-44 sm:w-52 outline-none focus:border-[#FF7A00]"
+                    className="border border-[#2C313C] bg-[#14161A] text-white pl-8 pr-3 py-2 text-xs w-44 sm:w-52 outline-none focus:border-[#F5A623]"
                   />
                 </div>
               </div>
             </div>
 
             {/* Systematic Sorting & Category Filter Bar */}
-            <div className="p-3 bg-[#111111] border border-[#222222] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="p-3 bg-[#14161A] border border-[#22262E] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               {/* Category Tabs */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
                 <span className="text-[10px] font-mono-tech text-[#666666] uppercase mr-1 hidden sm:inline">
@@ -729,11 +855,17 @@ export function AgentDashboard({
                   <button
                     key={cat.value}
                     type="button"
-                    onClick={() => setVehicleCategoryFilter(cat.value as any)}
+                    onClick={() => {
+                      if (cat.value === 'ALL') {
+                        resetAllQueueFilters();
+                      } else {
+                        setVehicleCategoryFilter(cat.value as any);
+                      }
+                    }}
                     className={`px-2.5 py-1 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       vehicleCategoryFilter === cat.value
-                        ? 'bg-[#FF7A00] text-black font-bold shadow-xs'
-                        : 'bg-[#181818] border border-[#2B2B2B] text-[#888888] hover:text-white'
+                        ? 'bg-[#F5A623] text-black font-bold shadow-xs'
+                        : 'bg-[#1B1F26] border border-[#2D323D] text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {cat.label}
@@ -743,14 +875,14 @@ export function AgentDashboard({
 
               {/* Systematic Sorting Dropdown */}
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono-tech text-[#888888] uppercase flex items-center gap-1 shrink-0">
-                  <SlidersHorizontal size={12} className="text-[#FF7A00]" />
+                <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase flex items-center gap-1 shrink-0">
+                  <SlidersHorizontal size={12} className="text-[#F5A623]" />
                   <span>Order:</span>
                 </span>
                 <select
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value as any)}
-                  className="bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-xs text-white px-2.5 py-1 outline-none cursor-pointer"
+                  className="bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-xs text-white px-2.5 py-1 outline-none cursor-pointer"
                 >
                   <option value="priority">Systematic: Status & Urgency</option>
                   <option value="date-desc">Date: Newest First</option>
@@ -766,18 +898,14 @@ export function AgentDashboard({
           {/* Booking Cards List (Expands Complete Order In-Place) */}
           <div className="mt-6 space-y-4">
             {filteredBookings.length === 0 ? (
-              <div className="p-10 border border-[#262626] bg-[#111111] text-center">
-                <p className="text-xs text-[#888888]">
+              <div className="p-10 border border-[#262B34] bg-[#14161A] text-center">
+                <p className="text-xs text-[#8E96A4]">
                   No service requests match the current filter criteria.
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setStatusFilter('ALL');
-                    setVehicleCategoryFilter('ALL');
-                    setSearchQuery('');
-                  }}
-                  className="mt-4 px-4 py-2 border border-[#3A3A3A] text-xs text-white hover:border-[#FF7A00] cursor-pointer"
+                  onClick={resetAllQueueFilters}
+                  className="mt-4 px-4 py-2 border border-[#3F4756] text-xs text-white hover:border-[#F5A623] cursor-pointer"
                 >
                   Reset filters
                 </button>
@@ -806,10 +934,10 @@ export function AgentDashboard({
                     data-testid={`booking-card-${booking.id}`}
                     className={`border transition-all duration-200 overflow-hidden ${
                       isExpanded
-                        ? 'border-[#FF7A00] bg-[#121212] shadow-xl'
+                        ? 'border-[#F5A623] bg-[#14161A] shadow-xl'
                         : isSelected
-                        ? 'border-[#FF7A00]/60 bg-[#14120E]'
-                        : 'border-[#262626] bg-[#111111] hover:border-[#444444] hover:bg-[#151515]'
+                        ? 'border-[#F5A623]/60 bg-[#171510]'
+                        : 'border-[#262B34] bg-[#14161A] hover:border-[#4A5263] hover:bg-[#191C22]'
                     }`}
                   >
                     {/* Header Row: Clickable to expand complete order in-place */}
@@ -828,16 +956,16 @@ export function AgentDashboard({
                       {/* Top strip: Index, ID, and Status */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-tech text-[10px] font-bold text-[#FF7A00] bg-[#24160A] border border-[#FF7A00]/40 px-2 py-0.5">
+                          <span className="font-mono-tech text-[10px] font-bold text-[#F5A623] bg-[#1F190E] border border-[#F5A623]/40 px-2 py-0.5">
                             #{String(index + 1).padStart(2, '0')}
                           </span>
-                          <span className="font-mono-tech text-xs text-[#888888] tracking-wide font-medium">
+                          <span className="font-mono-tech text-xs text-[#8E96A4] tracking-wide font-medium">
                             {booking.id}
                           </span>
                           <span
                             className={`px-1.5 py-0.5 text-[9px] font-mono-tech uppercase font-bold ${
                               isBike
-                                ? 'bg-[#182318] text-[#A3E635] border border-[#2D3E1A]'
+                                ? 'bg-[#1A1710] text-[#E5B85B] border border-[#47391E]'
                                 : 'bg-[#1B2129] text-[#60A5FA] border border-[#26374A]'
                             }`}
                           >
@@ -852,8 +980,8 @@ export function AgentDashboard({
                         <div
                           className={`w-11 h-11 rounded-xs grid place-items-center shrink-0 ${
                             isBike
-                              ? 'bg-[#1B2616] text-[#A3E635] border border-[#2C3F1F]'
-                              : 'bg-[#221A12] text-[#FF7A00] border border-[#3E230B]'
+                              ? 'bg-[#1A1710] text-[#E5B85B] border border-[#47391E]'
+                              : 'bg-[#1F1910] text-[#F5A623] border border-[#4A3716]'
                           }`}
                         >
                           {isBike ? <Bike size={22} /> : <Car size={22} />}
@@ -862,7 +990,7 @@ export function AgentDashboard({
                           <strong className="block text-sm font-semibold text-white truncate">
                             {booking.customer_name}
                           </strong>
-                          <span className="block text-xs text-[#AAAAAA] truncate mt-0.5 font-medium">
+                          <span className="block text-xs text-[#B0B7C3] truncate mt-0.5 font-medium">
                             {booking.vehicle}
                           </span>
                         </div>
@@ -874,8 +1002,8 @@ export function AgentDashboard({
                           }}
                           className={`px-2.5 py-1.5 border text-[11px] font-mono-tech uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                             isExpanded
-                              ? 'bg-[#FF7A00] text-black border-[#FF7A00] font-bold'
-                              : 'bg-[#181818] border-[#333333] text-[#CCCCCC] hover:text-white hover:border-[#FF7A00]'
+                              ? 'bg-[#F5A623] text-black border-[#F5A623] font-bold'
+                              : 'bg-[#1B1F26] border-[#363D4A] text-[#D1D6E0] hover:text-white hover:border-[#F5A623]'
                           }`}
                         >
                           <span>{isExpanded ? 'Hide' : 'Complete Order'}</span>
@@ -884,14 +1012,14 @@ export function AgentDashboard({
                       </div>
 
                       {/* Bottom strip: Date & Time, Total Cost */}
-                      <div className="pt-2.5 border-t border-[#222222] flex items-center justify-between text-xs text-[#777777]">
+                      <div className="pt-2.5 border-t border-[#22262E] flex items-center justify-between text-xs text-[#7C8594]">
                         <span className="inline-flex items-center gap-1.5 truncate max-w-xs">
-                          <Calendar size={13} className="text-[#A3E635] shrink-0" />
+                          <Calendar size={13} className="text-[#E5B85B] shrink-0" />
                           <span className="truncate">
                             {booking.preferred_date} · {booking.preferred_time}
                           </span>
                         </span>
-                        <span className="font-mono-tech text-[#A3E635] tabular-nums font-semibold shrink-0">
+                        <span className="font-mono-tech text-[#E5B85B] tabular-nums font-semibold shrink-0">
                           {formatINR(total)} est.
                         </span>
                       </div>
@@ -899,45 +1027,45 @@ export function AgentDashboard({
 
                     {/* COMPLETE ORDER IN-LINE EXPANSION — THERE ITSELF THE COMPLETE ORDER IS SHOWN */}
                     {isExpanded && (
-                      <div className="p-5 sm:p-6 border-t border-[#262626] bg-[#0A0A0A] space-y-6 animate-fadeIn">
+                      <div className="p-5 sm:p-6 border-t border-[#262B34] bg-[#0B0C0E] space-y-6 animate-fadeIn">
                         {/* Section 1: Customer Contact & Doorstep Delivery */}
-                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
-                          <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase font-bold tracking-wider block">
+                        <div className="p-4 bg-[#181B21] border border-[#2D323D] space-y-3">
+                          <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase font-bold tracking-wider block">
                             CUSTOMER & SERVICE LOCATION DETAILS
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono-tech">
                             <div>
-                              <span className="text-[#777777] block text-[10px]">CUSTOMER NAME:</span>
+                              <span className="text-[#7C8594] block text-[10px]">CUSTOMER NAME:</span>
                               <strong className="text-white text-sm block mt-0.5">{booking.customer_name}</strong>
                               <a
                                 href={`tel:${booking.phone.replace(/\s+/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1.5 text-[#A3E635] hover:text-white mt-1 underline"
+                                className="inline-flex items-center gap-1.5 text-[#E5B85B] hover:text-white mt-1 underline"
                               >
                                 <Phone size={12} />
                                 <span>{booking.phone} (Call Customer)</span>
                               </a>
                             </div>
                             <div>
-                              <span className="text-[#777777] block text-[10px]">SERVICE LOCATION:</span>
-                              <p className="text-[#CCCCCC] leading-relaxed mt-0.5 flex items-start gap-1.5">
-                                <MapPin size={13} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                              <span className="text-[#7C8594] block text-[10px]">SERVICE LOCATION:</span>
+                              <p className="text-[#D1D6E0] leading-relaxed mt-0.5 flex items-start gap-1.5">
+                                <MapPin size={13} className="text-[#F5A623] shrink-0 mt-0.5" />
                                 <span>{booking.address}</span>
                               </p>
-                              <span className="text-[#888888] block text-[10px] mt-1">
-                                Mobile Bay: <strong className="text-[#A3E635]">{booking.bay_unit}</strong> · Agent: <strong className="text-white">{booking.assigned_agent}</strong>
+                              <span className="text-[#8E96A4] block text-[10px] mt-1">
+                                Mobile Bay: <strong className="text-[#E5B85B]">{booking.bay_unit}</strong> · Agent: <strong className="text-white">{booking.assigned_agent}</strong>
                               </span>
                             </div>
                           </div>
                         </div>
 
                         {/* Section 2: Vehicle Specs & Service Stage Timeline */}
-                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                        <div className="p-4 bg-[#181B21] border border-[#2D323D] space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold tracking-wider">
+                            <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase font-bold tracking-wider">
                               VEHICLE & LIVE SERVICE STAGE PROGRESSION
                             </span>
-                            <span className="text-[10px] font-mono-tech text-[#888888]">
+                            <span className="text-[10px] font-mono-tech text-[#8E96A4]">
                               Service Scope: <strong className="text-white">{booking.service_type}</strong>
                             </span>
                           </div>
@@ -947,10 +1075,10 @@ export function AgentDashboard({
                             <Timeline booking={booking} />
                           </div>
 
-                          <div className="pt-3 border-t border-[#222222] flex flex-wrap items-center justify-between gap-3">
-                            <div className="text-xs font-mono-tech text-[#888888]">
+                          <div className="pt-3 border-t border-[#22262E] flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs font-mono-tech text-[#8E96A4]">
                               <span>Current Status: </span>
-                              <strong className="text-[#A3E635] uppercase">{booking.status}</strong>
+                              <strong className="text-[#E5B85B] uppercase">{booking.status}</strong>
                             </div>
 
                             <button
@@ -959,7 +1087,7 @@ export function AgentDashboard({
                                 e.stopPropagation();
                                 handleAdvanceStatus(booking);
                               }}
-                              className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-transform active:scale-95"
+                              className="px-4 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-transform active:scale-95"
                             >
                               <span>Advance to Next Stage →</span>
                             </button>
@@ -967,13 +1095,13 @@ export function AgentDashboard({
                         </div>
 
                         {/* Section 3: Field Engineer Report & Ready-By Time */}
-                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
+                        <div className="p-4 bg-[#181B21] border border-[#2D323D] space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase font-bold tracking-wider">
+                            <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase font-bold tracking-wider">
                               FIELD ENGINEER DIAGNOSTIC REPORT & READY-BY TIME
                             </span>
                             {saveFeedback && (
-                              <span className="text-[#A3E635] text-[10px] font-mono-tech animate-fadeIn">
+                              <span className="text-[#E5B85B] text-[10px] font-mono-tech animate-fadeIn">
                                 ✓ {saveFeedback}
                               </span>
                             )}
@@ -985,19 +1113,19 @@ export function AgentDashboard({
                             onChange={(e) => setNoteDraft(e.target.value)}
                             onClick={(e) => e.stopPropagation()}
                             placeholder="Enter technician diagnostic inspection findings, safety notes, and recommendations..."
-                            className="w-full bg-[#0D0D0D] border border-[#333333] text-xs text-white p-3 outline-none focus:border-[#FF7A00] font-mono-tech leading-relaxed"
+                            className="w-full bg-[#101216] border border-[#363D4A] text-xs text-white p-3 outline-none focus:border-[#F5A623] font-mono-tech leading-relaxed"
                           />
 
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                             <div className="flex items-center gap-2 text-xs font-mono-tech">
-                              <span className="text-[#888888]">Ready By / Completion:</span>
+                              <span className="text-[#8E96A4]">Ready By / Completion:</span>
                               <input
                                 type="text"
                                 value={etaDraft}
                                 onChange={(e) => setEtaDraft(e.target.value)}
                                 onClick={(e) => e.stopPropagation()}
                                 placeholder="e.g. Today, 5:30 PM"
-                                className="bg-[#0D0D0D] border border-[#333333] px-2.5 py-1 text-xs text-white outline-none focus:border-[#FF7A00]"
+                                className="bg-[#101216] border border-[#363D4A] px-2.5 py-1 text-xs text-white outline-none focus:border-[#F5A623]"
                               />
                             </div>
 
@@ -1007,7 +1135,7 @@ export function AgentDashboard({
                                 e.stopPropagation();
                                 handleSaveInspection(booking);
                               }}
-                              className="px-3.5 py-1.5 bg-[#1C2612] hover:bg-[#283818] border border-[#3A521E] text-[#A3E635] text-xs font-bold uppercase tracking-wider cursor-pointer"
+                              className="px-3.5 py-1.5 bg-[#1C2612] hover:bg-[#283818] border border-[#3A521E] text-[#E5B85B] text-xs font-bold uppercase tracking-wider cursor-pointer"
                             >
                               Save Report & Sync With Customer
                             </button>
@@ -1015,21 +1143,21 @@ export function AgentDashboard({
                         </div>
 
                         {/* Section 4: 100% Itemized Parts & Labor Breakdown with Add/Remove */}
-                        <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-4">
+                        <div className="p-4 bg-[#181B21] border border-[#2D323D] space-y-4">
                           <div className="flex items-center justify-between">
-                            <span className="font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold tracking-wider">
+                            <span className="font-mono-tech text-[10px] text-[#E5B85B] uppercase font-bold tracking-wider">
                               ITEMIZED PARTS & LABOR BREAKDOWN ({booking.cost_items.length} ITEMS)
                             </span>
-                            <span className="text-[10px] font-mono-tech text-[#888888]">
+                            <span className="text-[10px] font-mono-tech text-[#8E96A4]">
                               Parts: {formatINR(partsSubtotal)} · Labor: {formatINR(serviceSubtotal)}
                             </span>
                           </div>
 
-                          <div className="border border-[#262626] bg-[#0E0E0E] divide-y divide-[#1C1C1C]">
+                          <div className="border border-[#262B34] bg-[#101216] divide-y divide-[#20242D]">
                             {booking.cost_items.map((item, idx) => (
                               <div
                                 key={`${item.id || 'item'}-${idx}`}
-                                className="p-3 flex items-center justify-between text-xs hover:bg-[#121212]"
+                                className="p-3 flex items-center justify-between text-xs hover:bg-[#14161A]"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0 pr-2">
                                   <span
@@ -1071,33 +1199,33 @@ export function AgentDashboard({
                               handleAddCostItem(e, booking);
                             }}
                             onClick={(e) => e.stopPropagation()}
-                            className="p-3 bg-[#0C0C0C] border border-[#222222] grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs"
+                            className="p-3 bg-[#101216] border border-[#22262E] grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs"
                           >
                             <input
                               type="text"
                               value={newItemLabel}
                               onChange={(e) => setNewItemLabel(e.target.value)}
                               placeholder="New spare part or technician labor fee..."
-                              className="sm:col-span-6 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none focus:border-[#FF7A00]"
+                              className="sm:col-span-6 bg-[#1A1D23] border border-[#2D323D] text-white p-2 outline-none focus:border-[#F5A623]"
                             />
                             <input
                               type="number"
                               value={newItemAmount}
                               onChange={(e) => setNewItemAmount(e.target.value)}
                               placeholder="Amount (₹)"
-                              className="sm:col-span-3 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none focus:border-[#FF7A00] font-mono-tech"
+                              className="sm:col-span-3 bg-[#1A1D23] border border-[#2D323D] text-white p-2 outline-none focus:border-[#F5A623] font-mono-tech"
                             />
                             <select
                               value={newItemKind}
                               onChange={(e) => setNewItemKind(e.target.value as any)}
-                              className="sm:col-span-2 bg-[#161616] border border-[#2B2B2B] text-white p-2 outline-none"
+                              className="sm:col-span-2 bg-[#1A1D23] border border-[#2D323D] text-white p-2 outline-none"
                             >
                               <option value="Parts">Parts</option>
                               <option value="Service">Labor</option>
                             </select>
                             <button
                               type="submit"
-                              className="sm:col-span-1 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold p-2 text-center uppercase cursor-pointer"
+                              className="sm:col-span-1 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold p-2 text-center uppercase cursor-pointer"
                               title="Add Item"
                             >
                               <Plus size={14} className="mx-auto" />
@@ -1105,25 +1233,25 @@ export function AgentDashboard({
                           </form>
 
                           {/* Price Totals Summary */}
-                          <div className="p-3.5 bg-[#0E0E0E] border border-[#262626] space-y-1.5 font-mono-tech text-xs">
-                            <div className="flex justify-between text-[#888888]">
+                          <div className="p-3.5 bg-[#101216] border border-[#262B34] space-y-1.5 font-mono-tech text-xs">
+                            <div className="flex justify-between text-[#8E96A4]">
                               <span>Subtotal (Parts & Labor):</span>
                               <span className="text-white">{formatINR(total)}</span>
                             </div>
-                            <div className="flex justify-between text-[#888888]">
+                            <div className="flex justify-between text-[#8E96A4]">
                               <span>Applicable GST (18%):</span>
                               <span className="text-white">{formatINR(gstTax)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#222222]">
+                            <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#22262E]">
                               <span className="text-white">Final Estimated Total:</span>
-                              <span className="text-[#FF7A00] text-base">{formatINR(finalGrandTotal)}</span>
+                              <span className="text-[#F5A623] text-base">{formatINR(finalGrandTotal)}</span>
                             </div>
                           </div>
 
                           {/* Customer Approval Status */}
                           <div className="pt-2">
                             {booking.customer_approved ? (
-                              <div className="p-2.5 bg-[#131E0F] border border-[#293E1B] text-xs text-[#A3E635] flex items-center gap-2">
+                              <div className="p-2.5 bg-[#131E0F] border border-[#293E1B] text-xs text-[#E5B85B] flex items-center gap-2">
                                 <CheckCircle2 size={16} />
                                 <span>Estimate Verified & Authorized by Customer</span>
                               </div>
@@ -1136,7 +1264,7 @@ export function AgentDashboard({
                                     e.stopPropagation();
                                     onUpdateBooking(booking.id, { customer_approved: true });
                                   }}
-                                  className="px-2.5 py-1 bg-[#FF7A00] text-black font-bold text-[10px] uppercase cursor-pointer"
+                                  className="px-2.5 py-1 bg-[#F5A623] text-black font-bold text-[10px] uppercase cursor-pointer"
                                 >
                                   Mark Approved
                                 </button>
@@ -1147,15 +1275,15 @@ export function AgentDashboard({
 
                         {/* Evidence Photos */}
                         {booking.photos && booking.photos.length > 0 && (
-                          <div className="p-4 bg-[#141414] border border-[#2B2B2B] space-y-3">
-                            <span className="font-mono-tech text-[10px] text-[#888888] uppercase font-bold block">
+                          <div className="p-4 bg-[#181B21] border border-[#2D323D] space-y-3">
+                            <span className="font-mono-tech text-[10px] text-[#8E96A4] uppercase font-bold block">
                               JOB EVIDENCE & INSPECTION PHOTOS ({booking.photos.length})
                             </span>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                               {booking.photos.map((ph) => (
-                                <div key={ph.id} className="border border-[#2A2A2A] bg-[#0E0E0E] overflow-hidden">
+                                <div key={ph.id} className="border border-[#2C313C] bg-[#101216] overflow-hidden">
                                   <img src={ph.url} alt={ph.title} className="w-full h-20 object-cover" />
-                                  <div className="p-1.5 text-[9px] font-mono-tech text-[#888888] truncate">
+                                  <div className="p-1.5 text-[9px] font-mono-tech text-[#8E96A4] truncate">
                                     {ph.title}
                                   </div>
                                 </div>
@@ -1165,14 +1293,14 @@ export function AgentDashboard({
                         )}
 
                         {/* In-Line Card Footer Actions */}
-                        <div className="pt-3 border-t border-[#222222] flex flex-wrap items-center justify-between gap-3">
+                        <div className="pt-3 border-t border-[#22262E] flex flex-wrap items-center justify-between gap-3">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setExpandedCardId(null);
                             }}
-                            className="px-3.5 py-2 border border-[#333333] hover:border-white text-xs text-[#AAAAAA] hover:text-white uppercase font-semibold cursor-pointer"
+                            className="px-3.5 py-2 border border-[#363D4A] hover:border-white text-xs text-[#B0B7C3] hover:text-white uppercase font-semibold cursor-pointer"
                           >
                             Close In-Place Order
                           </button>
@@ -1184,7 +1312,7 @@ export function AgentDashboard({
                                 e.stopPropagation();
                                 handleAdvanceStatus(booking);
                               }}
-                              className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider cursor-pointer"
+                              className="px-4 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold text-xs uppercase tracking-wider cursor-pointer"
                             >
                               Update Status ({booking.status})
                             </button>
@@ -1203,22 +1331,22 @@ export function AgentDashboard({
         {activeBooking && (
           <section
             data-testid="booking-detail-panel"
-            className="lg:col-span-7 p-6 sm:p-9 bg-[#0C0C0C]"
+            className="lg:col-span-7 p-6 sm:p-9 bg-[#101216]"
           >
             {/* Detail Header */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="flex items-center gap-3 font-mono-tech text-xs text-[#888888]">
-                  <span className="text-[#FF7A00]">{activeBooking.id}</span>
+                <div className="flex items-center gap-3 font-mono-tech text-xs text-[#8E96A4]">
+                  <span className="text-[#F5A623]">{activeBooking.id}</span>
                   <span aria-hidden="true">·</span>
                   <span>{activeBooking.bay_unit}</span>
                 </div>
                 <h2 className="font-display text-3xl sm:text-4xl font-semibold text-white mt-1.5">
                   {activeBooking.customer_name}
                 </h2>
-                <p className="text-xs text-[#888888] mt-1">
+                <p className="text-xs text-[#8E96A4] mt-1">
                   <span className="font-mono-tech">{activeBooking.phone}</span>
-                  <span className="px-2 text-[#444444]">•</span>
+                  <span className="px-2 text-[#4A5263]">•</span>
                   <span>{activeBooking.address}</span>
                 </p>
               </div>
@@ -1228,45 +1356,45 @@ export function AgentDashboard({
                 data-testid="close-detail-button"
                 onClick={() => setDetailClosed(true)}
                 aria-label="Close detail panel"
-                className="w-9 h-9 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#AAAAAA] hover:text-white grid place-items-center cursor-pointer shrink-0"
+                className="w-9 h-9 border border-[#2C313C] hover:border-[#F5A623] bg-[#14161A] text-[#B0B7C3] hover:text-white grid place-items-center cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
             </div>
 
             {/* Vehicle Banner */}
-            <div className="mt-6 bg-[linear-gradient(100deg,#1F1810,#141414)] border border-[#333333] p-4 flex flex-wrap items-center gap-4">
-              <div className="w-14 h-11 bg-[#281A0C] text-[#FF7A00] grid place-items-center shrink-0">
+            <div className="mt-6 bg-[linear-gradient(100deg,#1F1810,#181B21)] border border-[#363D4A] p-4 flex flex-wrap items-center gap-4">
+              <div className="w-14 h-11 bg-[#281A0C] text-[#F5A623] grid place-items-center shrink-0">
                 <Car size={30} />
               </div>
               <div className="min-w-0 flex-1">
                 <strong className="block text-sm font-semibold text-white">
                   {activeBooking.vehicle}
                 </strong>
-                <span className="block text-xs text-[#999999] mt-0.5">
+                <span className="block text-xs text-[#A1A7B3] mt-0.5">
                   Service request · {activeBooking.service_type}
                 </span>
               </div>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#AAAAAA] font-mono-tech">
-                <MapPin size={15} className="text-[#A3E635]" />
+              <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#B0B7C3] font-mono-tech">
+                <MapPin size={15} className="text-[#E5B85B]" />
                 <span>Service location</span>
               </div>
             </div>
 
             {/* Customer Reported Symptom */}
-            <div className="mt-4 p-3.5 border border-[#222222] bg-[#111111] text-xs text-[#BBBBBB]">
-              <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase block mb-1">
+            <div className="mt-4 p-3.5 border border-[#22262E] bg-[#14161A] text-xs text-[#C5CBD6]">
+              <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase block mb-1">
                 CUSTOMER REPORTED CONCERN
               </span>
               {activeBooking.problem_description || 'Standard periodic inspection requested.'}
             </div>
 
             {/* 2-Column Progress Timeline & Live Estimate */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-7 border-b border-[#262626]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-7 border-b border-[#262B34]">
               {/* Left: Progress Timeline */}
               <div>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#8E96A4]">
                     Progress (Click step or advance)
                   </span>
                   <StatusIndicator status={activeBooking.status} />
@@ -1285,7 +1413,7 @@ export function AgentDashboard({
                   data-testid="advance-status-button"
                   disabled={activeBooking.status === 'Completed'}
                   onClick={() => handleAdvanceStatus(activeBooking)}
-                  className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] disabled:bg-[#262626] disabled:text-[#666666] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full py-3 px-4 bg-[#F5A623] hover:bg-[#E09619] disabled:bg-[#262B34] disabled:text-[#666666] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <ArrowRight size={15} />
                   <span>
@@ -1300,23 +1428,23 @@ export function AgentDashboard({
               <div className="flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                    <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#8E96A4]">
                       Live estimate
                     </span>
-                    <strong className="font-display text-2xl font-semibold text-[#FF7A00] tabular-nums">
+                    <strong className="font-display text-2xl font-semibold text-[#F5A623] tabular-nums">
                       {formatINR(activeTotal)}
                     </strong>
                   </div>
 
-                  <div className="mt-4 divide-y divide-[#222222] border-t border-b border-[#222222]">
+                  <div className="mt-4 divide-y divide-[#22262E] border-t border-b border-[#22262E]">
                     {(activeBooking.cost_items || []).map((item, idx) => (
                       <div
                         key={`${item.id || 'item'}-${idx}`}
-                        className="py-2.5 flex items-center justify-between gap-2 text-xs text-[#BBBBBB]"
+                        className="py-2.5 flex items-center justify-between gap-2 text-xs text-[#C5CBD6]"
                       >
                         <div className="min-w-0 flex-1">
                           <span className="text-white">{item.label}</span>
-                          <span className="ml-2 font-mono-tech text-[10px] text-[#777777]">
+                          <span className="ml-2 font-mono-tech text-[10px] text-[#7C8594]">
                             [{item.kind}]
                           </span>
                         </div>
@@ -1328,7 +1456,7 @@ export function AgentDashboard({
                             type="button"
                             onClick={() => handleRemoveCostItem(activeBooking, item.id, idx)}
                             aria-label={`Remove ${item.label}`}
-                            className="text-[#555555] hover:text-[#FF7A00] cursor-pointer"
+                            className="text-[#555555] hover:text-[#F5A623] cursor-pointer"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -1338,7 +1466,7 @@ export function AgentDashboard({
 
                     <div className="py-3 flex items-center justify-between text-xs font-semibold text-white">
                       <span>Total estimate</span>
-                      <strong className="font-mono-tech text-sm text-[#A3E635] tabular-nums">
+                      <strong className="font-mono-tech text-sm text-[#E5B85B] tabular-nums">
                         {formatINR(activeTotal)}
                       </strong>
                     </div>
@@ -1354,20 +1482,20 @@ export function AgentDashboard({
                       value={newItemLabel}
                       onChange={(e) => setNewItemLabel(e.target.value)}
                       placeholder="Add part or labor..."
-                      className="col-span-6 bg-[#111111] border border-[#2A2A2A] px-2.5 py-2 text-xs text-white outline-none focus:border-[#FF7A00]"
+                      className="col-span-6 bg-[#14161A] border border-[#2C313C] px-2.5 py-2 text-xs text-white outline-none focus:border-[#F5A623]"
                     />
                     <input
                       type="number"
                       value={newItemAmount}
                       onChange={(e) => setNewItemAmount(e.target.value)}
                       placeholder="₹ Amt"
-                      className="col-span-3 bg-[#111111] border border-[#2A2A2A] px-2.5 py-2 text-xs font-mono-tech text-white outline-none focus:border-[#FF7A00]"
+                      className="col-span-3 bg-[#14161A] border border-[#2C313C] px-2.5 py-2 text-xs font-mono-tech text-white outline-none focus:border-[#F5A623]"
                     />
                     <select
                       value={newItemKind}
                       onChange={(e) => setNewItemKind(e.target.value as 'Service' | 'Parts')}
                       aria-label="Cost item category"
-                      className="col-span-2 bg-[#111111] border border-[#2A2A2A] px-1.5 py-2 text-[11px] text-[#BBBBBB] outline-none"
+                      className="col-span-2 bg-[#14161A] border border-[#2C313C] px-1.5 py-2 text-[11px] text-[#C5CBD6] outline-none"
                     >
                       <option value="Parts">Parts</option>
                       <option value="Service">Labor</option>
@@ -1375,7 +1503,7 @@ export function AgentDashboard({
                     <button
                       type="submit"
                       aria-label="Add cost item"
-                      className="col-span-1 bg-[#222222] hover:bg-[#FF7A00] hover:text-black text-white grid place-items-center cursor-pointer transition-colors"
+                      className="col-span-1 bg-[#22262E] hover:bg-[#F5A623] hover:text-black text-white grid place-items-center cursor-pointer transition-colors"
                     >
                       <Plus size={14} />
                     </button>
@@ -1388,7 +1516,7 @@ export function AgentDashboard({
                       id="launch-parts-estimator-btn"
                       data-testid="launch-parts-estimator-btn"
                       onClick={() => setCatalogModalOpen(true)}
-                      className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
+                      className="w-full py-3 px-4 bg-[#F5A623] hover:bg-[#E09619] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
                     >
                       <Sparkles size={16} className="text-black" />
                       <span>Launch Parts Cost Estimator ({activeBooking.vehicle.split('·')[0].trim()})</span>
@@ -1398,7 +1526,7 @@ export function AgentDashboard({
                       type="button"
                       data-testid="open-vehicle-catalog-btn"
                       onClick={() => setCatalogModalOpen(true)}
-                      className="w-full py-1.5 px-3 bg-[#161616] hover:bg-[#202020] border border-[#2B2B2B] hover:border-[#A3E635] text-[11px] font-mono-tech text-[#888888] hover:text-[#A3E635] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="w-full py-1.5 px-3 bg-[#1A1D23] hover:bg-[#222730] border border-[#2D323D] hover:border-[#E5B85B] text-[11px] font-mono-tech text-[#8E96A4] hover:text-[#E5B85B] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>Browse Full Vehicle Parts & Pricing Matrix →</span>
                     </button>
@@ -1406,7 +1534,7 @@ export function AgentDashboard({
                 </div>
 
                 {/* Approval & Payment Status Controls */}
-                <div className="mt-5 pt-4 border-t border-[#222222] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="mt-5 pt-4 border-t border-[#22262E] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() =>
@@ -1415,7 +1543,7 @@ export function AgentDashboard({
                       })
                     }
                     className={`inline-flex items-center gap-1.5 font-mono-tech text-[11px] cursor-pointer ${
-                      activeBooking.customer_approved ? 'text-[#A3E635]' : 'text-[#FF7A00]'
+                      activeBooking.customer_approved ? 'text-[#E5B85B]' : 'text-[#F5A623]'
                     }`}
                   >
                     <ShieldCheck size={15} />
@@ -1424,22 +1552,15 @@ export function AgentDashboard({
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBooking(activeBooking.id, {
-                        payment_status:
-                          activeBooking.payment_status === 'Paid' ? 'Pending' : 'Paid',
-                      })
-                    }
-                    className={`font-mono-tech text-[11px] underline cursor-pointer ${
+                  <span
+                    className={`font-mono-tech text-[11px] ${
                       activeBooking.payment_status === 'Paid'
-                        ? 'text-[#A3E635]'
-                        : 'text-[#888888] hover:text-white'
+                        ? 'text-[#E5B85B]'
+                        : 'text-[#8E96A4]'
                     }`}
                   >
-                    Payment: {activeBooking.payment_status}
-                  </button>
+                    Payment: {activeBooking.payment_status} (Cash on Delivery)
+                  </span>
                 </div>
               </div>
             </div>
@@ -1447,21 +1568,21 @@ export function AgentDashboard({
             {/* Inspection Notes & Estimated Completion */}
             <div className="pt-6">
               <div className="flex items-center justify-between">
-                <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888]">
+                <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#8E96A4]">
                   Inspection notes & diagnostic telemetry
                 </span>
                 <button
                   type="button"
                   data-testid="save-inspection-button"
                   onClick={() => handleSaveInspection(activeBooking)}
-                  className="text-xs font-semibold text-[#FF7A00] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#F5A623] hover:underline cursor-pointer"
                 >
                   Save changes
                 </button>
               </div>
 
               {saveFeedback && (
-                <p className="text-[11px] font-mono-tech text-[#A3E635] mt-1.5">{saveFeedback}</p>
+                <p className="text-[11px] font-mono-tech text-[#E5B85B] mt-1.5">{saveFeedback}</p>
               )}
 
               <textarea
@@ -1470,12 +1591,12 @@ export function AgentDashboard({
                 onChange={(e) => setNoteDraft(e.target.value)}
                 placeholder="Add findings from brake micrometer check, fluid inspection, or OBD-II scan..."
                 rows={3}
-                className="mt-3 w-full bg-[#111111] border border-[#2A2A2A] focus:border-[#FF7A00] text-[#E0E0E0] p-3 text-xs outline-none resize-y"
+                className="mt-3 w-full bg-[#14161A] border border-[#2C313C] focus:border-[#F5A623] text-[#E5E8EE] p-3 text-xs outline-none resize-y"
               />
 
-              <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#1E1E1E] text-[#888888]">
+              <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-[#21252E] text-[#8E96A4]">
                 <div>
-                  <label className="block text-[10px] font-mono-tech uppercase text-[#888888] mb-1.5">
+                  <label className="block text-[10px] font-mono-tech uppercase text-[#8E96A4] mb-1.5">
                     Estimated delivery date & clock time
                   </label>
                   <AgentDeliveryDateTimePicker
@@ -1494,7 +1615,7 @@ export function AgentDashboard({
                   />
                 </div>
 
-                <span className="ml-auto text-[#A3E635] text-xs font-mono-tech inline-flex items-center gap-1.5">
+                <span className="ml-auto text-[#E5B85B] text-xs font-mono-tech inline-flex items-center gap-1.5">
                   <Check size={14} />
                   <span>Customer notified</span>
                 </span>
@@ -1502,16 +1623,16 @@ export function AgentDashboard({
             </div>
 
             {/* Vehicle Evidence Photos Section */}
-            <div className="mt-7 pt-6 border-t border-[#262626]">
+            <div className="mt-7 pt-6 border-t border-[#262B34]">
               <div className="flex items-center justify-between gap-4 mb-4">
                 <div>
-                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#888888] block">
+                  <span className="font-mono-tech text-[11px] tracking-wider uppercase text-[#8E96A4] block">
                     VEHICLE EVIDENCE RECORD ({activeBooking.photos?.length || 0})
                   </span>
                 </div>
                 <label
                   data-testid="photo-upload-button"
-                  className="px-3.5 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Camera size={14} />
                   <span>Add photo</span>
@@ -1530,16 +1651,16 @@ export function AgentDashboard({
                   {activeBooking.photos.map((photo) => (
                     <div
                       key={photo.id}
-                      className="border border-[#262626] bg-[#111111] overflow-hidden"
+                      className="border border-[#262B34] bg-[#14161A] overflow-hidden"
                     >
-                      <div className="aspect-4/3 bg-[#181818] relative">
+                      <div className="aspect-4/3 bg-[#1B1F26] relative">
                         <img
                           src={photo.url}
                           alt={photo.title}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
-                        <span className="absolute top-2.5 left-2.5 bg-black/80 px-2 py-0.5 font-mono-tech text-[10px] text-[#A3E635] uppercase">
+                        <span className="absolute top-2.5 left-2.5 bg-black/80 px-2 py-0.5 font-mono-tech text-[10px] text-[#E5B85B] uppercase">
                           {photo.tag} · {photo.timestamp}
                         </span>
                       </div>
@@ -1547,7 +1668,7 @@ export function AgentDashboard({
                         <strong className="block text-xs text-white font-semibold">
                           {photo.title}
                         </strong>
-                        <span className="block text-[11px] text-[#888888] mt-1">
+                        <span className="block text-[11px] text-[#8E96A4] mt-1">
                           {photo.caption}
                         </span>
                       </div>
@@ -1555,7 +1676,7 @@ export function AgentDashboard({
                   ))}
                 </div>
               ) : (
-                <div className="p-6 border border-[#222222] bg-[#111111] text-center text-xs text-[#777777]">
+                <div className="p-6 border border-[#22262E] bg-[#14161A] text-center text-xs text-[#7C8594]">
                   No inspection photos attached yet. Upload before/after evidence above.
                 </div>
               )}
@@ -1569,10 +1690,10 @@ export function AgentDashboard({
       {/* VEHICLE PARTS & SERVICES ESTIMATION CATALOG MODAL (ACTIVE BOOKING) */}
       {catalogModalOpen && activeBooking && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-4xl bg-[#0D0D0D] border border-[#333333] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+          <div className="relative w-full max-w-4xl bg-[#101216] border border-[#363D4A] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262B34]">
               <div>
-                <span className="font-mono-tech text-[10px] uppercase text-[#A3E635] tracking-wider block">
+                <span className="font-mono-tech text-[10px] uppercase text-[#E5B85B] tracking-wider block">
                   AGENT OPERATIONS · LAUNCH PARTS COST ESTIMATOR
                 </span>
                 <strong className="font-display text-xl text-white uppercase">
@@ -1582,7 +1703,7 @@ export function AgentDashboard({
               <button
                 type="button"
                 onClick={() => setCatalogModalOpen(false)}
-                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+                className="p-1 text-[#8E96A4] hover:text-white cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -1615,10 +1736,10 @@ export function AgentDashboard({
       {/* IN-CONSOLE AGENT NEW BOOKING MODAL WITH INTEGRATED ESTIMATOR */}
       {newBookingModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-3xl bg-[#0D0D0D] border border-[#333333] p-6 sm:p-8 space-y-6 max-h-[92vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+          <div className="relative w-full max-w-3xl bg-[#101216] border border-[#363D4A] p-6 sm:p-8 space-y-6 max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262B34]">
               <div>
-                <span className="font-mono-tech text-[10px] uppercase text-[#FF7A00] tracking-wider block">
+                <span className="font-mono-tech text-[10px] uppercase text-[#F5A623] tracking-wider block">
                   AGENT OPERATIONS · NEW SERVICE REQUEST
                 </span>
                 <strong className="font-display text-xl text-white uppercase">
@@ -1628,7 +1749,7 @@ export function AgentDashboard({
               <button
                 type="button"
                 onClick={() => setNewBookingModalOpen(false)}
-                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+                className="p-1 text-[#8E96A4] hover:text-white cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -1642,7 +1763,7 @@ export function AgentDashboard({
 
             <form onSubmit={handleCreateAgentBooking} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block text-xs text-[#AAAAAA]">
+                <label className="block text-xs text-[#B0B7C3]">
                   Customer Name
                   <input
                     required
@@ -1651,11 +1772,11 @@ export function AgentDashboard({
                       setNewBookingForm((prev) => ({ ...prev, customer_name: e.target.value }))
                     }
                     placeholder="e.g. Rahul Sharma"
-                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                    className="mt-1.5 block w-full bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-white px-3 py-2 text-xs outline-none"
                   />
                 </label>
 
-                <label className="block text-xs text-[#AAAAAA]">
+                <label className="block text-xs text-[#B0B7C3]">
                   Mobile Phone (10 digits)
                   <input
                     required
@@ -1664,12 +1785,12 @@ export function AgentDashboard({
                       setNewBookingForm((prev) => ({ ...prev, phone: e.target.value }))
                     }
                     placeholder="+91 98450 12345"
-                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                    className="mt-1.5 block w-full bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-white px-3 py-2 text-xs outline-none"
                   />
                 </label>
               </div>
 
-              <label className="block text-xs text-[#AAAAAA]">
+              <label className="block text-xs text-[#B0B7C3]">
                 Service & Pickup Address
                 <input
                   required
@@ -1678,17 +1799,17 @@ export function AgentDashboard({
                     setNewBookingForm((prev) => ({ ...prev, address: e.target.value }))
                   }
                   placeholder="Apartment, building, tech park, locality"
-                  className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-3 py-2 text-xs outline-none"
+                  className="mt-1.5 block w-full bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-white px-3 py-2 text-xs outline-none"
                 />
               </label>
 
               {/* Vehicle Selection Block */}
-              <div className="p-3.5 bg-[#121212] border border-[#242424] space-y-3">
+              <div className="p-3.5 bg-[#14161A] border border-[#252932] space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono-tech text-[#A3E635] uppercase font-bold">
+                  <span className="text-xs font-mono-tech text-[#E5B85B] uppercase font-bold">
                     Vehicle Calibration (Agent-Managed Catalog)
                   </span>
-                  <span className="text-[10px] font-mono-tech text-[#777777]">
+                  <span className="text-[10px] font-mono-tech text-[#7C8594]">
                     {agentVehicleCatalog.length} Models Loaded
                   </span>
                 </div>
@@ -1701,11 +1822,11 @@ export function AgentDashboard({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
-                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Make</span>
+                    <span className="block text-[10px] font-mono-tech text-[#8E96A4] uppercase mb-1">Make</span>
                     <select
                       value={agentNewBrand}
                       onChange={(e) => handleAgentBrandChange(e.target.value)}
-                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                      className="w-full bg-[#1E222A] border border-[#363D4A] focus:border-[#F5A623] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
                     >
                       {agentAvailableBrands.map((b) => (
                         <option key={b} value={b}>
@@ -1716,11 +1837,11 @@ export function AgentDashboard({
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Model</span>
+                    <span className="block text-[10px] font-mono-tech text-[#8E96A4] uppercase mb-1">Model</span>
                     <select
                       value={agentNewModel}
                       onChange={(e) => handleAgentModelChange(e.target.value)}
-                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                      className="w-full bg-[#1E222A] border border-[#363D4A] focus:border-[#F5A623] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
                     >
                       {agentVehicleCatalog
                         .filter((m) => m.brand === agentNewBrand)
@@ -1733,11 +1854,11 @@ export function AgentDashboard({
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Year</span>
+                    <span className="block text-[10px] font-mono-tech text-[#8E96A4] uppercase mb-1">Year</span>
                     <select
                       value={agentNewYear}
                       onChange={(e) => handleAgentYearChange(Number(e.target.value))}
-                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
+                      className="w-full bg-[#1E222A] border border-[#363D4A] focus:border-[#F5A623] text-white px-2 py-1.5 text-xs outline-none cursor-pointer"
                     >
                       {(agentVehicleCatalog.find((m) => m.brand === agentNewBrand && m.model === agentNewModel)?.years || [2024, 2023, 2022, 2021]).map((y) => (
                         <option key={y} value={y}>
@@ -1748,36 +1869,36 @@ export function AgentDashboard({
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-mono-tech text-[#888888] uppercase mb-1">Reg Plate</span>
+                    <span className="block text-[10px] font-mono-tech text-[#8E96A4] uppercase mb-1">Reg Plate</span>
                     <input
                       value={agentNewRegPlate}
                       onChange={(e) => handleAgentRegPlateChange(e.target.value)}
-                      placeholder="KA 01 MJ 2846"
-                      className="w-full bg-[#1A1A1A] border border-[#333333] focus:border-[#FF7A00] text-white px-2 py-1.5 text-xs outline-none font-mono-tech uppercase"
+                      placeholder="TS 09 MJ 2846"
+                      className="w-full bg-[#1E222A] border border-[#363D4A] focus:border-[#F5A623] text-white px-2 py-1.5 text-xs outline-none font-mono-tech uppercase"
                     />
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] pt-1">
-                  <span className="text-[#AAAAAA]">
+                  <span className="text-[#B0B7C3]">
                     Target Vehicle: <strong className="text-white">{newBookingForm.vehicle}</strong>
                   </span>
                 </div>
               </div>
 
               {/* PARTS COST ESTIMATOR TRIGGER IN BOOKING FORM */}
-              <div className="p-4 bg-[#14120D] border border-[#3A2814] space-y-3">
+              <div className="p-4 bg-[#171510] border border-[#4A3716] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider block font-bold">
+                    <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase tracking-wider block font-bold">
                       PARTS & LABOR ESTIMATION ENGINE
                     </span>
-                    <p className="text-xs text-[#999999] mt-0.5">
+                    <p className="text-xs text-[#A1A7B3] mt-0.5">
                       Calibrate OEM parts, service packages & labor rates for this vehicle before dispatch.
                     </p>
                   </div>
                   {newBookingCostItems.length > 0 && (
-                    <span className="px-2 py-0.5 bg-[#A3E635]/10 border border-[#A3E635] text-[#A3E635] text-[11px] font-mono-tech font-bold">
+                    <span className="px-2 py-0.5 bg-[#E5B85B]/10 border border-[#E5B85B] text-[#E5B85B] text-[11px] font-mono-tech font-bold">
                       {newBookingCostItems.length} Items Calibrated
                     </span>
                   )}
@@ -1788,7 +1909,7 @@ export function AgentDashboard({
                   data-testid="agent-booking-launch-estimator-btn"
                   id="agent-booking-launch-estimator-btn"
                   onClick={() => setEstimatorForNewBookingOpen(true)}
-                  className="w-full py-3 px-4 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
+                  className="w-full py-3 px-4 bg-[#F5A623] hover:bg-[#E09619] text-black font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.99] cursor-pointer shadow-lg"
                 >
                   <Sparkles size={16} className="text-black" />
                   <span>Launch Parts Cost Estimator ({newBookingForm.vehicle.split('·')[0].trim()})</span>
@@ -1796,9 +1917,9 @@ export function AgentDashboard({
 
                 {/* Preloaded Cost Items Review in New Booking */}
                 {newBookingCostItems.length > 0 && (
-                  <div className="pt-2 border-t border-[#291E10] space-y-2">
+                  <div className="pt-2 border-t border-[#382B14] space-y-2">
                     <div className="flex items-center justify-between text-xs font-mono-tech">
-                      <span className="text-[#888888]">
+                      <span className="text-[#8E96A4]">
                         Parts: {formatINR(newBookingCostItems.filter((i) => i.kind === 'Parts').reduce((s, i) => s + i.amount, 0))} · Labor: {formatINR(newBookingCostItems.filter((i) => i.kind === 'Service').reduce((s, i) => s + i.amount, 0))}
                       </span>
                       <span className="text-white font-bold">
@@ -1810,7 +1931,7 @@ export function AgentDashboard({
                       {newBookingCostItems.map((item, idx) => (
                         <div
                           key={`${item.id || 'new-item'}-${idx}`}
-                          className="px-2 py-1 bg-[#1A1A1A] border border-[#2F2F2F] text-[11px] font-mono-tech flex items-center gap-2 text-[#CCCCCC]"
+                          className="px-2 py-1 bg-[#1E222A] border border-[#323845] text-[11px] font-mono-tech flex items-center gap-2 text-[#D1D6E0]"
                         >
                           <span>{item.label}: <strong className="text-white">{formatINR(item.amount)}</strong></span>
                           <button
@@ -1831,7 +1952,7 @@ export function AgentDashboard({
 
               {/* Service Type, Date, Time, and Notes */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <label className="block text-xs text-[#AAAAAA]">
+                <label className="block text-xs text-[#B0B7C3]">
                   Service Type
                   <select
                     value={newBookingForm.service_type}
@@ -1841,7 +1962,7 @@ export function AgentDashboard({
                         service_type: e.target.value as Booking['service_type'],
                       }))
                     }
-                    className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white px-2.5 py-2 text-xs outline-none cursor-pointer"
+                    className="mt-1.5 block w-full bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-white px-2.5 py-2 text-xs outline-none cursor-pointer"
                   >
                     <option value="Repair & service">Repair & service</option>
                     <option value="Major service">Major service</option>
@@ -1868,7 +1989,7 @@ export function AgentDashboard({
                 />
               </div>
 
-              <label className="block text-xs text-[#AAAAAA]">
+              <label className="block text-xs text-[#B0B7C3]">
                 Problem Description / Agent Intake Notes
                 <textarea
                   rows={2}
@@ -1880,21 +2001,21 @@ export function AgentDashboard({
                     }))
                   }
                   placeholder="Customer complaints, diagnostics notes, or inspection instructions"
-                  className="mt-1.5 block w-full bg-[#161616] border border-[#2B2B2B] focus:border-[#FF7A00] text-white p-2.5 text-xs outline-none"
+                  className="mt-1.5 block w-full bg-[#1A1D23] border border-[#2D323D] focus:border-[#F5A623] text-white p-2.5 text-xs outline-none"
                 />
               </label>
 
-              <div className="pt-3 border-t border-[#222222] flex items-center justify-end gap-3">
+              <div className="pt-3 border-t border-[#22262E] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setNewBookingModalOpen(false)}
-                  className="px-4 py-2.5 border border-[#333333] hover:border-white text-xs font-mono-tech text-[#888888] hover:text-white uppercase cursor-pointer"
+                  className="px-4 py-2.5 border border-[#363D4A] hover:border-white text-xs font-mono-tech text-[#8E96A4] hover:text-white uppercase cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#A3E635] hover:bg-[#8FD129] text-black font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-transform active:scale-98 cursor-pointer shadow-md"
+                  className="px-6 py-2.5 bg-[#E5B85B] hover:bg-[#D4A547] text-black font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-transform active:scale-98 cursor-pointer shadow-md"
                 >
                   <Check size={14} />
                   <span>Create & Dispatch Service Booking</span>
@@ -1908,10 +2029,10 @@ export function AgentDashboard({
       {/* ESTIMATOR SUB-MODAL FOR NEW BOOKING IN AGENT CONSOLE */}
       {estimatorForNewBookingOpen && (
         <div className="fixed inset-0 z-60 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-4xl bg-[#0D0D0D] border border-[#FF7A00] p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#262626]">
+          <div className="relative w-full max-w-4xl bg-[#101216] border border-[#F5A623] p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262B34]">
               <div>
-                <span className="font-mono-tech text-[10px] uppercase text-[#A3E635] tracking-wider block">
+                <span className="font-mono-tech text-[10px] uppercase text-[#E5B85B] tracking-wider block">
                   AGENT BOOKING FLOW · LAUNCH PARTS COST ESTIMATOR
                 </span>
                 <strong className="font-display text-xl text-white uppercase">
@@ -1921,7 +2042,7 @@ export function AgentDashboard({
               <button
                 type="button"
                 onClick={() => setEstimatorForNewBookingOpen(false)}
-                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+                className="p-1 text-[#8E96A4] hover:text-white cursor-pointer"
               >
                 <X size={20} />
               </button>

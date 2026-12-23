@@ -98,42 +98,42 @@ export function CalendarPicker({ value, onChange, label, testId }: CalendarPicke
 
   return (
     <div ref={containerRef} className="relative">
-      {label && <span className="block text-xs text-[#999999] mb-2">{label}</span>}
+      {label && <span className="block text-xs text-[#A1A7B3] mb-2">{label}</span>}
 
       <button
         type="button"
         data-testid={testId}
         onClick={() => setOpen((o) => !o)}
-        className={`w-full bg-[#111111] border ${
-          open ? 'border-[#FF7A00]' : 'border-[#2A2A2A] hover:border-[#555555]'
+        className={`w-full bg-[#14161A] border ${
+          open ? 'border-[#F5A623]' : 'border-[#2C313C] hover:border-[#555555]'
         } text-white px-3.5 py-3 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer text-left`}
       >
         <span className="font-mono-tech truncate">{value || 'Select date'}</span>
-        <CalendarIcon size={15} className="text-[#FF7A00] shrink-0" />
+        <CalendarIcon size={15} className="text-[#F5A623] shrink-0" />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1.5 z-50 w-72 sm:w-80 bg-[#141414] border border-[#383838] shadow-2xl p-4">
+        <div className="absolute left-0 top-full mt-1.5 z-50 w-72 sm:w-80 bg-[#181B21] border border-[#3C4352] shadow-2xl p-4">
           {/* Quick Presets */}
-          <div className="flex items-center gap-1.5 pb-3 mb-3 border-b border-[#262626]">
+          <div className="flex items-center gap-1.5 pb-3 mb-3 border-b border-[#262B34]">
             <button
               type="button"
               onClick={() => handleQuickPreset(0)}
-              className="flex-1 py-1.5 px-2 bg-[#1C1C1C] hover:bg-[#24160A] hover:text-[#FF7A00] border border-[#2C2C2C] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#CCCCCC] transition-colors cursor-pointer"
+              className="flex-1 py-1.5 px-2 bg-[#20242D] hover:bg-[#1F190E] hover:text-[#F5A623] border border-[#2F3540] hover:border-[#F5A623] text-[11px] font-mono-tech text-[#D1D6E0] transition-colors cursor-pointer"
             >
               Today
             </button>
             <button
               type="button"
               onClick={() => handleQuickPreset(1)}
-              className="flex-1 py-1.5 px-2 bg-[#1C1C1C] hover:bg-[#24160A] hover:text-[#FF7A00] border border-[#2C2C2C] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#CCCCCC] transition-colors cursor-pointer"
+              className="flex-1 py-1.5 px-2 bg-[#20242D] hover:bg-[#1F190E] hover:text-[#F5A623] border border-[#2F3540] hover:border-[#F5A623] text-[11px] font-mono-tech text-[#D1D6E0] transition-colors cursor-pointer"
             >
               Tomorrow
             </button>
             <button
               type="button"
               onClick={() => handleQuickPreset(2)}
-              className="flex-1 py-1.5 px-2 bg-[#1C1C1C] hover:bg-[#24160A] hover:text-[#FF7A00] border border-[#2C2C2C] hover:border-[#FF7A00] text-[11px] font-mono-tech text-[#CCCCCC] transition-colors cursor-pointer"
+              className="flex-1 py-1.5 px-2 bg-[#20242D] hover:bg-[#1F190E] hover:text-[#F5A623] border border-[#2F3540] hover:border-[#F5A623] text-[11px] font-mono-tech text-[#D1D6E0] transition-colors cursor-pointer"
             >
               +2 Days
             </button>
@@ -145,7 +145,7 @@ export function CalendarPicker({ value, onChange, label, testId }: CalendarPicke
               type="button"
               onClick={prevMonth}
               aria-label="Previous month"
-              className="w-7 h-7 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#CCCCCC] grid place-items-center cursor-pointer"
+              className="w-7 h-7 border border-[#2C313C] hover:border-[#F5A623] bg-[#14161A] text-[#D1D6E0] grid place-items-center cursor-pointer"
             >
               <ChevronLeft size={14} />
             </button>
@@ -156,7 +156,7 @@ export function CalendarPicker({ value, onChange, label, testId }: CalendarPicke
               type="button"
               onClick={nextMonth}
               aria-label="Next month"
-              className="w-7 h-7 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#CCCCCC] grid place-items-center cursor-pointer"
+              className="w-7 h-7 border border-[#2C313C] hover:border-[#F5A623] bg-[#14161A] text-[#D1D6E0] grid place-items-center cursor-pointer"
             >
               <ChevronRight size={14} />
             </button>
@@ -197,12 +197,12 @@ export function CalendarPicker({ value, onChange, label, testId }: CalendarPicke
                   onClick={() => handleSelectDay(day)}
                   className={`h-8 font-mono-tech text-xs grid place-items-center transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#FF7A00] text-black font-bold'
+                      ? 'bg-[#F5A623] text-black font-bold'
                       : isToday
-                      ? 'border border-[#A3E635] text-[#A3E635] font-semibold hover:bg-[#1B2611]'
+                      ? 'border border-[#E5B85B] text-[#E5B85B] font-semibold hover:bg-[#1B1810]'
                       : isPast
-                      ? 'text-[#3A3A3A] cursor-not-allowed'
-                      : 'text-[#DDDDDD] hover:bg-[#24160A] hover:text-[#FF7A00]'
+                      ? 'text-[#3F4756] cursor-not-allowed'
+                      : 'text-[#DDDDDD] hover:bg-[#1F190E] hover:text-[#F5A623]'
                   }`}
                 >
                   {day}
@@ -257,27 +257,27 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
 
   return (
     <div ref={containerRef} className="relative">
-      {label && <span className="block text-xs text-[#999999] mb-2">{label}</span>}
+      {label && <span className="block text-xs text-[#A1A7B3] mb-2">{label}</span>}
 
       <button
         type="button"
         data-testid={testId}
         onClick={() => setOpen((o) => !o)}
-        className={`w-full bg-[#111111] border ${
-          open ? 'border-[#FF7A00]' : 'border-[#2A2A2A] hover:border-[#555555]'
+        className={`w-full bg-[#14161A] border ${
+          open ? 'border-[#F5A623]' : 'border-[#2C313C] hover:border-[#555555]'
         } text-white px-3.5 py-3 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer text-left`}
       >
         <span className="font-mono-tech truncate">{value || 'Select time window'}</span>
-        <Clock size={15} className="text-[#A3E635] shrink-0" />
+        <Clock size={15} className="text-[#E5B85B] shrink-0" />
       </button>
 
       {open && (
-        <div className="absolute left-0 sm:right-0 sm:left-auto top-full mt-1.5 z-50 w-72 sm:w-80 bg-[#141414] border border-[#383838] shadow-2xl p-4">
-          <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#262626]">
-            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#A3E635]">
+        <div className="absolute left-0 sm:right-0 sm:left-auto top-full mt-1.5 z-50 w-72 sm:w-80 bg-[#181B21] border border-[#3C4352] shadow-2xl p-4">
+          <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#262B34]">
+            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#E5B85B]">
               DISPATCH CLOCK WINDOWS
             </span>
-            <Clock size={13} className="text-[#FF7A00]" />
+            <Clock size={13} className="text-[#F5A623]" />
           </div>
 
           {/* Preset Dispatch Windows */}
@@ -294,19 +294,19 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
                   }}
                   className={`w-full px-3 py-2 text-left border flex items-center justify-between transition-colors cursor-pointer ${
                     isSelected
-                      ? 'border-[#FF7A00] bg-[#24160A] text-white'
-                      : 'border-[#262626] bg-[#111111] hover:border-[#444444] text-[#CCCCCC]'
+                      ? 'border-[#F5A623] bg-[#1F190E] text-white'
+                      : 'border-[#262B34] bg-[#14161A] hover:border-[#4A5263] text-[#D1D6E0]'
                   }`}
                 >
                   <div>
                     <strong className="block font-mono-tech text-xs text-white">
                       {slot.time}
                     </strong>
-                    <span className="block text-[10px] text-[#888888] mt-0.5">{slot.bay}</span>
+                    <span className="block text-[10px] text-[#8E96A4] mt-0.5">{slot.bay}</span>
                   </div>
                   <span
                     className={`font-mono-tech text-[10px] ${
-                      isSelected ? 'text-[#FF7A00]' : 'text-[#A3E635]'
+                      isSelected ? 'text-[#F5A623]' : 'text-[#E5B85B]'
                     }`}
                   >
                     {isSelected ? 'SELECTED' : slot.status}
@@ -317,8 +317,8 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
           </div>
 
           {/* Exact Clock Dial Selector */}
-          <div className="mt-3 pt-3 border-t border-[#262626]">
-            <span className="block font-mono-tech text-[10px] uppercase text-[#888888] mb-2">
+          <div className="mt-3 pt-3 border-t border-[#262B34]">
+            <span className="block font-mono-tech text-[10px] uppercase text-[#8E96A4] mb-2">
               OR SET EXACT ARRIVAL CLOCK TIME
             </span>
             <div className="flex items-center gap-1.5">
@@ -326,7 +326,7 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
                 value={customHour}
                 onChange={(e) => setCustomHour(e.target.value)}
                 aria-label="Hour"
-                className="bg-[#111111] border border-[#2A2A2A] text-white font-mono-tech text-xs px-2 py-1.5 outline-none focus:border-[#FF7A00]"
+                className="bg-[#14161A] border border-[#2C313C] text-white font-mono-tech text-xs px-2 py-1.5 outline-none focus:border-[#F5A623]"
               >
                 {['08', '09', '10', '11', '12', '01', '02', '03', '04', '05', '06', '07'].map(
                   (h) => (
@@ -341,7 +341,7 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
                 value={customMinute}
                 onChange={(e) => setCustomMinute(e.target.value)}
                 aria-label="Minute"
-                className="bg-[#111111] border border-[#2A2A2A] text-white font-mono-tech text-xs px-2 py-1.5 outline-none focus:border-[#FF7A00]"
+                className="bg-[#14161A] border border-[#2C313C] text-white font-mono-tech text-xs px-2 py-1.5 outline-none focus:border-[#F5A623]"
               >
                 {['00', '15', '30', '45'].map((m) => (
                   <option key={m} value={m}>
@@ -349,7 +349,7 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
                   </option>
                 ))}
               </select>
-              <div className="inline-flex border border-[#2A2A2A] bg-[#111111]">
+              <div className="inline-flex border border-[#2C313C] bg-[#14161A]">
                 {(['AM', 'PM'] as const).map((p) => (
                   <button
                     key={p}
@@ -357,8 +357,8 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
                     onClick={() => setCustomPeriod(p)}
                     className={`px-2 py-1.5 font-mono-tech text-[11px] cursor-pointer ${
                       customPeriod === p
-                        ? 'bg-[#FF7A00] text-black font-bold'
-                        : 'text-[#888888] hover:text-white'
+                        ? 'bg-[#F5A623] text-black font-bold'
+                        : 'text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {p}
@@ -368,7 +368,7 @@ export function ClockSlotPicker({ value, onChange, label, testId }: ClockSlotPic
               <button
                 type="button"
                 onClick={applyCustomTime}
-                className="ml-auto px-2.5 py-1.5 bg-[#A3E635] hover:bg-[#8FD129] text-black font-bold text-[11px] uppercase cursor-pointer"
+                className="ml-auto px-2.5 py-1.5 bg-[#E5B85B] hover:bg-[#D4A547] text-black font-bold text-[11px] uppercase cursor-pointer"
               >
                 Set
               </button>
@@ -464,51 +464,51 @@ export function AgentDeliveryDateTimePicker({
           type="button"
           data-testid={testId}
           onClick={() => setOpen((o) => !o)}
-          className={`bg-[#111111] border ${
-            open ? 'border-[#FF7A00]' : 'border-[#333333] hover:border-[#FF7A00]'
+          className={`bg-[#14161A] border ${
+            open ? 'border-[#F5A623]' : 'border-[#363D4A] hover:border-[#F5A623]'
           } px-3.5 py-2 text-xs text-white flex items-center gap-3 cursor-pointer transition-colors`}
         >
-          <CalendarIcon size={14} className="text-[#FF7A00] shrink-0" />
+          <CalendarIcon size={14} className="text-[#F5A623] shrink-0" />
           <span className="font-mono-tech text-xs text-white">{value}</span>
-          <Clock size={14} className="text-[#A3E635] shrink-0" />
+          <Clock size={14} className="text-[#E5B85B] shrink-0" />
         </button>
       </div>
 
       {open && (
-        <div className="absolute left-0 bottom-full mb-2 z-50 w-80 sm:w-96 bg-[#141414] border border-[#3A3A3A] shadow-2xl p-4">
-          <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#262626]">
-            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#A3E635]">
+        <div className="absolute left-0 bottom-full mb-2 z-50 w-80 sm:w-96 bg-[#181B21] border border-[#3F4756] shadow-2xl p-4">
+          <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#262B34]">
+            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#E5B85B]">
               ESTIMATED DELIVERY CALENDAR & CLOCK
             </span>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-[11px] text-[#888888] hover:text-white cursor-pointer"
+              className="text-[11px] text-[#8E96A4] hover:text-white cursor-pointer"
             >
               Done
             </button>
           </div>
 
           {/* Quick Agent Handover Presets */}
-          <div className="grid grid-cols-3 gap-1.5 pb-3 mb-3 border-b border-[#262626]">
+          <div className="grid grid-cols-3 gap-1.5 pb-3 mb-3 border-b border-[#262B34]">
             <button
               type="button"
               onClick={() => handleQuickEta(0, '04', '30', 'PM')}
-              className="py-1.5 px-2 bg-[#1B1B1B] hover:bg-[#24160A] border border-[#2C2C2C] hover:border-[#FF7A00] text-[10px] font-mono-tech text-[#CCCCCC] hover:text-[#FF7A00] cursor-pointer"
+              className="py-1.5 px-2 bg-[#1F232B] hover:bg-[#1F190E] border border-[#2F3540] hover:border-[#F5A623] text-[10px] font-mono-tech text-[#D1D6E0] hover:text-[#F5A623] cursor-pointer"
             >
               Today · 4:30 PM
             </button>
             <button
               type="button"
               onClick={() => handleQuickEta(0, '06', '30', 'PM')}
-              className="py-1.5 px-2 bg-[#1B1B1B] hover:bg-[#24160A] border border-[#2C2C2C] hover:border-[#FF7A00] text-[10px] font-mono-tech text-[#CCCCCC] hover:text-[#FF7A00] cursor-pointer"
+              className="py-1.5 px-2 bg-[#1F232B] hover:bg-[#1F190E] border border-[#2F3540] hover:border-[#F5A623] text-[10px] font-mono-tech text-[#D1D6E0] hover:text-[#F5A623] cursor-pointer"
             >
               Today · 6:30 PM
             </button>
             <button
               type="button"
               onClick={() => handleQuickEta(1, '11', '30', 'AM')}
-              className="py-1.5 px-2 bg-[#1B1B1B] hover:bg-[#24160A] border border-[#2C2C2C] hover:border-[#FF7A00] text-[10px] font-mono-tech text-[#CCCCCC] hover:text-[#FF7A00] cursor-pointer"
+              className="py-1.5 px-2 bg-[#1F232B] hover:bg-[#1F190E] border border-[#2F3540] hover:border-[#F5A623] text-[10px] font-mono-tech text-[#D1D6E0] hover:text-[#F5A623] cursor-pointer"
             >
               Tom · 11:30 AM
             </button>
@@ -526,7 +526,7 @@ export function AgentDeliveryDateTimePicker({
                   setViewMonth((m) => m - 1);
                 }
               }}
-              className="w-6 h-6 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#CCCCCC] grid place-items-center cursor-pointer"
+              className="w-6 h-6 border border-[#2C313C] hover:border-[#F5A623] bg-[#14161A] text-[#D1D6E0] grid place-items-center cursor-pointer"
             >
               <ChevronLeft size={13} />
             </button>
@@ -543,7 +543,7 @@ export function AgentDeliveryDateTimePicker({
                   setViewMonth((m) => m + 1);
                 }
               }}
-              className="w-6 h-6 border border-[#2A2A2A] hover:border-[#FF7A00] bg-[#111111] text-[#CCCCCC] grid place-items-center cursor-pointer"
+              className="w-6 h-6 border border-[#2C313C] hover:border-[#F5A623] bg-[#14161A] text-[#D1D6E0] grid place-items-center cursor-pointer"
             >
               <ChevronRight size={13} />
             </button>
@@ -579,10 +579,10 @@ export function AgentDeliveryDateTimePicker({
                   onClick={() => handleSelectDay(day)}
                   className={`h-7 font-mono-tech text-[11px] grid place-items-center transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#FF7A00] text-black font-bold'
+                      ? 'bg-[#F5A623] text-black font-bold'
                       : isPast
-                      ? 'text-[#3A3A3A] cursor-not-allowed'
-                      : 'text-[#DDDDDD] hover:bg-[#24160A] hover:text-[#FF7A00]'
+                      ? 'text-[#3F4756] cursor-not-allowed'
+                      : 'text-[#DDDDDD] hover:bg-[#1F190E] hover:text-[#F5A623]'
                   }`}
                 >
                   {day}
@@ -592,12 +592,12 @@ export function AgentDeliveryDateTimePicker({
           </div>
 
           {/* Clock Selector Section */}
-          <div className="pt-3 border-t border-[#262626]">
+          <div className="pt-3 border-t border-[#262B34]">
             <div className="flex items-center justify-between mb-2">
-              <span className="font-mono-tech text-[10px] uppercase text-[#888888]">
+              <span className="font-mono-tech text-[10px] uppercase text-[#8E96A4]">
                 HANDOVER CLOCK TIME
               </span>
-              <span className="font-mono-tech text-xs text-[#A3E635]">
+              <span className="font-mono-tech text-xs text-[#E5B85B]">
                 {hour}:{minute} {period}
               </span>
             </div>
@@ -611,8 +611,8 @@ export function AgentDeliveryDateTimePicker({
                   onClick={() => handleTimeChange(h, minute, period)}
                   className={`py-1 font-mono-tech text-[11px] border cursor-pointer ${
                     hour === h
-                      ? 'border-[#FF7A00] bg-[#24160A] text-[#FF7A00] font-bold'
-                      : 'border-[#262626] bg-[#111111] text-[#AAAAAA] hover:text-white'
+                      ? 'border-[#F5A623] bg-[#1F190E] text-[#F5A623] font-bold'
+                      : 'border-[#262B34] bg-[#14161A] text-[#B0B7C3] hover:text-white'
                   }`}
                 >
                   {h}
@@ -630,8 +630,8 @@ export function AgentDeliveryDateTimePicker({
                     onClick={() => handleTimeChange(hour, m, period)}
                     className={`px-2 py-1 font-mono-tech text-[11px] border cursor-pointer ${
                       minute === m
-                        ? 'border-[#A3E635] bg-[#1B2611] text-[#A3E635] font-bold'
-                        : 'border-[#262626] bg-[#111111] text-[#AAAAAA] hover:text-white'
+                        ? 'border-[#E5B85B] bg-[#1B1810] text-[#E5B85B] font-bold'
+                        : 'border-[#262B34] bg-[#14161A] text-[#B0B7C3] hover:text-white'
                     }`}
                   >
                     :{m}
@@ -639,7 +639,7 @@ export function AgentDeliveryDateTimePicker({
                 ))}
               </div>
 
-              <div className="inline-flex border border-[#2A2A2A] bg-[#111111]">
+              <div className="inline-flex border border-[#2C313C] bg-[#14161A]">
                 {(['AM', 'PM'] as const).map((p) => (
                   <button
                     key={p}
@@ -647,8 +647,8 @@ export function AgentDeliveryDateTimePicker({
                     onClick={() => handleTimeChange(hour, minute, p)}
                     className={`px-2 py-1 font-mono-tech text-[11px] cursor-pointer ${
                       period === p
-                        ? 'bg-[#FF7A00] text-black font-bold'
-                        : 'text-[#888888] hover:text-white'
+                        ? 'bg-[#F5A623] text-black font-bold'
+                        : 'text-[#8E96A4] hover:text-white'
                     }`}
                   >
                     {p}
@@ -662,7 +662,7 @@ export function AgentDeliveryDateTimePicker({
                   if (onApply) onApply(value);
                   setOpen(false);
                 }}
-                className="px-3 py-1 bg-[#A3E635] hover:bg-[#8FD129] text-black font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1 bg-[#E5B85B] hover:bg-[#D4A547] text-black font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
               >
                 <Check size={12} />
                 <span>Apply</span>

@@ -6,7 +6,7 @@ export function StatusIndicator({ status }: { status: BookingStatus }) {
   const getTone = (s: BookingStatus) => {
     switch (s) {
       case 'In progress':
-        return 'text-[#FF7A00]';
+        return 'text-[#F5A623]';
       case 'Requested':
       case 'Inspection booked':
         return 'text-[#FBBF24]';
@@ -14,9 +14,9 @@ export function StatusIndicator({ status }: { status: BookingStatus }) {
         return 'text-[#FF9E44]';
       case 'Ready for delivery':
       case 'Completed':
-        return 'text-[#A3E635]';
+        return 'text-[#E5B85B]';
       default:
-        return 'text-[#A0A0A0]';
+        return 'text-[#A6AEBA]';
     }
   };
 
@@ -51,7 +51,7 @@ export function Timeline({ booking, onStepSelect, interactive = false }: Timelin
   return (
     <div
       data-testid="booking-timeline"
-      className="border-l border-[#333333] ml-2 my-5 space-y-4"
+      className="border-l border-[#363D4A] ml-2 my-5 space-y-4"
     >
       {STATUS_STEPS.map((step, index) => {
         const isDone = index <= current;
@@ -68,10 +68,10 @@ export function Timeline({ booking, onStepSelect, interactive = false }: Timelin
             <div
               className={`w-[17px] h-[17px] grid place-items-center font-mono-tech text-[9px] shrink-0 transition-colors ${
                 isCurrent
-                  ? 'border-2 border-[#FF7A00] bg-[#1F150B] text-[#FF7A00] font-semibold'
+                  ? 'border-2 border-[#F5A623] bg-[#1F190E] text-[#F5A623] font-semibold'
                   : isDone
-                  ? 'border border-[#A3E635]/60 bg-[#1B2611] text-[#A3E635]'
-                  : 'border border-[#444444] bg-[#121212] text-[#666666] group-hover:border-[#666666]'
+                  ? 'border border-[#E5B85B]/60 bg-[#1B1810] text-[#E5B85B]'
+                  : 'border border-[#4A5263] bg-[#14161A] text-[#666666] group-hover:border-[#666666]'
               }`}
             >
               {index < current ? <Check size={11} strokeWidth={2.5} /> : index + 1}
@@ -83,14 +83,14 @@ export function Timeline({ booking, onStepSelect, interactive = false }: Timelin
                     isCurrent
                       ? 'text-white'
                       : isDone
-                      ? 'text-[#CCCCCC]'
-                      : 'text-[#666666] group-hover:text-[#999999]'
+                      ? 'text-[#D1D6E0]'
+                      : 'text-[#666666] group-hover:text-[#A1A7B3]'
                   }`}
                 >
                   {step}
                 </strong>
                 {isCurrent && (
-                  <span className="font-mono-tech text-[10px] text-[#FF7A00]">
+                  <span className="font-mono-tech text-[10px] text-[#F5A623]">
                     STEP 0{index + 1} / 06
                   </span>
                 )}

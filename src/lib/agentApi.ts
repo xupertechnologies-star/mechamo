@@ -7,38 +7,34 @@ import {
   FieldAgentType,
   VehicleSpecialty,
 } from '../data/fieldAgents';
+import { Booking, CostItem, PartDeliveryOrder } from '../data/seedData';
+import { getFreshIdToken } from './firebase';
 
-// Session tokens stay strictly in JS memory (never localStorage or sessionStorage)
-let adminBearerToken: string | null = null;
-let fieldAgentBearerToken: string | null = null;
-
-export function setAdminSessionToken(token: string | null) {
-  adminBearerToken = token;
-}
-
-export function getAdminSessionToken(): string | null {
-  return adminBearerToken;
-}
-
-export function setFieldAgentSessionToken(token: string | null) {
-  fieldAgentBearerToken = token;
-}
-
-export function getFieldAgentSessionToken(): string | null {
-  return fieldAgentBearerToken;
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
 }
 
 async function apiRequest<T>(
   url: string,
   options: RequestInit = {},
-  token?: string | null
+  explicitToken?: string | null,
+  requireAuth = false
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options.headers as Record<string, string>) || {}),
   };
+
+  const token = explicitToken !== undefined ? explicitToken : requireAuth ? await getFreshIdToken() : null;
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  } else if (requireAuth) {
+    throw new ApiHttpError('Authentication required. Please sign in with Firebase Authentication.', 401);
   }
 
   const response = await fetch(url, {
@@ -48,104 +44,197 @@ async function apiRequest<T>(
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status})`);
+    throw new ApiHttpError(payload.error || `Request failed (${response.status})`, response.status);
   }
   return payload as T;
 }
 
 // =========================================================================
-// ADMIN AUTHENTICATION APIs
+// RATE LIMITING HELPERS (BACKED BY SERVER SLIDING WINDOW)
+// =========================================================================
+
+export async function checkAuthRateLimit(
+  scope: string,
+  identifier?: string
+): Promise<{ allowed: boolean; error?: string; retryAfterSec?: number }> {
+  try {
+    return await apiRequest<{ allowed: boolean; remaining?: number }>('/api/auth/check-limit', {
+      method: 'POST',
+      body: JSON.stringify({ scope, identifier }),
+    });
+  } catch (err) {
+    if (err instanceof ApiHttpError && err.status === 429) {
+      return { allowed: false, error: err.message };
+    }
+    return { allowed: true };
+  }
+}
+
+export async function reportAuthAttempt(
+  scope: string,
+  identifier: string | undefined,
+  success: boolean
+): Promise<{ blocked: boolean; error?: string }> {
+  try {
+    return await apiRequest<{ blocked: boolean }>('/api/auth/report-attempt', {
+      method: 'POST',
+      body: JSON.stringify({ scope, identifier, success }),
+    });
+  } catch (err) {
+    if (err instanceof ApiHttpError && err.status === 429) {
+      return { blocked: true, error: err.message };
+    }
+    return { blocked: false };
+  }
+}
+
+// =========================================================================
+// ADMIN AUTHENTICATION APIs (FIREBASE ID TOKEN + REQUIRED ADMIN_PASSCODE)
 // =========================================================================
 
 export interface AdminAuthStatus {
   needsSetup: boolean;
   configuredViaEnv: boolean;
+  setupLocked: boolean;
+}
+
+export interface AuthenticatedAdmin {
+  id: string;
+  uid: string;
+  name: string;
+  loginId: string;
+  email: string;
 }
 
 export async function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
   return apiRequest<AdminAuthStatus>('/api/admin/auth-status');
 }
 
-export async function bootstrapAdminAccount(params: {
-  adminName: string;
-  loginId: string;
-  password: string;
-}): Promise<{ token: string; admin: { id: string; name: string; loginId: string; email: string } }> {
-  const res = await apiRequest<{
-    token: string;
-    admin: { id: string; name: string; loginId: string; email: string };
-  }>('/api/admin/bootstrap', {
-    method: 'POST',
-    body: JSON.stringify(params),
-  });
-  setAdminSessionToken(res.token);
-  return res;
+export async function bootstrapAdminAccount(
+  params: {
+    adminName: string;
+    adminPasscode: string;
+  },
+  idToken: string
+): Promise<{ admin: AuthenticatedAdmin }> {
+  return apiRequest<{ admin: AuthenticatedAdmin }>(
+    '/api/admin/bootstrap',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+    },
+    idToken,
+    true
+  );
 }
 
-export async function loginAdminServer(params: {
-  loginId: string;
-  password: string;
-}): Promise<{ token: string; admin: { id: string; name: string; loginId: string; email: string } }> {
-  const res = await apiRequest<{
-    token: string;
-    admin: { id: string; name: string; loginId: string; email: string };
-  }>('/api/admin/login', {
-    method: 'POST',
-    body: JSON.stringify(params),
-  });
-  setAdminSessionToken(res.token);
-  return res;
+export async function startAdminSession(
+  idToken?: string
+): Promise<{ admin: AuthenticatedAdmin }> {
+  return apiRequest<{ admin: AuthenticatedAdmin }>(
+    '/api/admin/session',
+    { method: 'POST' },
+    idToken,
+    true
+  );
 }
 
 export async function logoutAdminServer(): Promise<void> {
-  const token = getAdminSessionToken();
-  setAdminSessionToken(null);
-  if (!token) return;
   try {
-    await apiRequest('/api/admin/logout', { method: 'POST' }, token);
+    const token = await getFreshIdToken();
+    if (!token) return;
+    await apiRequest('/api/admin/logout', { method: 'POST' }, token, true);
   } catch {
     // Ignore network failures during sign-out
   }
 }
 
 // =========================================================================
-// ADMIN AGENT, ATTENDANCE & PAYOUT MANAGEMENT APIs
+// CUSTOMER BOOKINGS & PART ORDERS PERSISTENCE APIs
+// =========================================================================
+
+export async function createServerBookingApi(booking: Booking): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    '/api/bookings',
+    {
+      method: 'POST',
+      body: JSON.stringify(booking),
+    },
+    undefined,
+    true
+  );
+}
+
+export async function fetchBookingByIdApi(bookingId: string): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/bookings/${encodeURIComponent(bookingId)}`,
+    { method: 'GET' },
+    undefined,
+    true
+  );
+}
+
+export async function approveBookingEstimateApi(bookingId: string): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/bookings/${encodeURIComponent(bookingId)}/customer-approve`,
+    { method: 'PATCH' },
+    undefined,
+    true
+  );
+}
+
+export async function createServerPartOrderApi(
+  order: PartDeliveryOrder,
+  otpCode?: string
+): Promise<{ order: PartDeliveryOrder }> {
+  return apiRequest<{ order: PartDeliveryOrder }>(
+    '/api/part-orders',
+    {
+      method: 'POST',
+      body: JSON.stringify(otpCode ? { ...order, otpCode } : order),
+    },
+    undefined,
+    true
+  );
+}
+
+// =========================================================================
+// ADMIN WORKFORCE, BOOKINGS, DELIVERIES, ATTENDANCE & PAYOUT APIs
 // =========================================================================
 
 export interface AdminWorkforceSnapshot {
   agents: FieldAgentRecord[];
   attendance: AgentAttendanceRecord[];
   payouts: AgentPayoutRecord[];
+  bookings: Booking[];
+  partOrders: PartDeliveryOrder[];
 }
 
 export async function fetchAdminWorkforce(): Promise<AdminWorkforceSnapshot> {
-  return apiRequest<AdminWorkforceSnapshot>(
-    '/api/admin/workforce',
-    { method: 'GET' },
-    getAdminSessionToken()
-  );
+  return apiRequest<AdminWorkforceSnapshot>('/api/admin/workforce', { method: 'GET' }, undefined, true);
 }
 
 export async function createFieldAgentApi(input: {
+  firebaseUid: string;
   name: string;
-  loginId: string;
-  password: string;
+  email: string;
+  loginId?: string;
   agentType: FieldAgentType;
   vehicleSpecialty?: VehicleSpecialty;
   specializations: string[];
   cityZone: string;
   bayUnit: string;
   phone: string;
-  email?: string;
   payoutRate: number;
-}): Promise<{ agent: FieldAgentRecord }> {
-  return apiRequest<{ agent: FieldAgentRecord }>(
+}): Promise<{ agent: FieldAgentRecord; agents?: FieldAgentRecord[] }> {
+  return apiRequest<{ agent: FieldAgentRecord; agents?: FieldAgentRecord[] }>(
     '/api/admin/agents',
     {
       method: 'POST',
       body: JSON.stringify(input),
     },
-    getAdminSessionToken()
+    undefined,
+    true
   );
 }
 
@@ -154,7 +243,7 @@ export async function updateFieldAgentApi(
   updates: {
     name?: string;
     loginId?: string;
-    password?: string;
+    email?: string;
     agentType?: FieldAgentType;
     vehicleSpecialty?: VehicleSpecialty;
     specializations?: string[];
@@ -164,22 +253,68 @@ export async function updateFieldAgentApi(
     payoutRate?: number;
     active?: boolean;
   }
-): Promise<{ agent: FieldAgentRecord }> {
-  return apiRequest<{ agent: FieldAgentRecord }>(
+): Promise<{
+  agent: FieldAgentRecord;
+  agents?: FieldAgentRecord[];
+  attendance?: AgentAttendanceRecord[];
+  payouts?: AgentPayoutRecord[];
+  bookings?: Booking[];
+  partOrders?: PartDeliveryOrder[];
+}> {
+  return apiRequest(
     `/api/admin/agents/${encodeURIComponent(agentId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(updates),
     },
-    getAdminSessionToken()
+    undefined,
+    true
   );
 }
 
-export async function deleteFieldAgentApi(agentId: string): Promise<{ success: boolean }> {
-  return apiRequest<{ success: boolean }>(
+export async function deleteFieldAgentApi(
+  agentId: string
+): Promise<{
+  success: boolean;
+  agents?: FieldAgentRecord[];
+  bookings?: Booking[];
+  partOrders?: PartDeliveryOrder[];
+}> {
+  return apiRequest(
     `/api/admin/agents/${encodeURIComponent(agentId)}`,
     { method: 'DELETE' },
-    getAdminSessionToken()
+    undefined,
+    true
+  );
+}
+
+export async function adminUpdateBookingApi(
+  bookingId: string,
+  updates: Partial<Booking>
+): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/admin/bookings/${encodeURIComponent(bookingId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    },
+    undefined,
+    true
+  );
+}
+
+export async function adminUpdatePartOrderApi(
+  orderId: string,
+  updates: Partial<PartDeliveryOrder>
+): Promise<{ order: PartDeliveryOrder }> {
+  return apiRequest<{ order: PartDeliveryOrder }>(
+    `/api/admin/part-orders/${encodeURIComponent(orderId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    },
+    undefined,
+    true
   );
 }
 
@@ -190,14 +325,26 @@ export async function recordAttendanceApi(input: {
   checkInTime?: string;
   checkOutTime?: string;
   notes?: string;
-}): Promise<{ record: AgentAttendanceRecord }> {
-  return apiRequest<{ record: AgentAttendanceRecord }>(
+}): Promise<{ record: AgentAttendanceRecord; attendance?: AgentAttendanceRecord[] }> {
+  return apiRequest<{ record: AgentAttendanceRecord; attendance?: AgentAttendanceRecord[] }>(
     '/api/admin/attendance',
     {
       method: 'POST',
       body: JSON.stringify(input),
     },
-    getAdminSessionToken()
+    undefined,
+    true
+  );
+}
+
+export async function deleteAttendanceApi(
+  attendanceId: string
+): Promise<{ success: boolean; attendance?: AgentAttendanceRecord[] }> {
+  return apiRequest(
+    `/api/admin/attendance/${encodeURIComponent(attendanceId)}`,
+    { method: 'DELETE' },
+    undefined,
+    true
   );
 }
 
@@ -207,66 +354,92 @@ export async function recordPayoutApi(input: {
   jobsCount: number;
   periodLabel: string;
   paymentMethod: 'UPI' | 'Bank Transfer' | 'Cash';
+  status?: 'Paid' | 'Pending';
   referenceId?: string;
   notes?: string;
-}): Promise<{ payout: AgentPayoutRecord }> {
-  return apiRequest<{ payout: AgentPayoutRecord }>(
+}): Promise<{ payout: AgentPayoutRecord; payouts?: AgentPayoutRecord[] }> {
+  return apiRequest<{ payout: AgentPayoutRecord; payouts?: AgentPayoutRecord[] }>(
     '/api/admin/payouts',
     {
       method: 'POST',
       body: JSON.stringify(input),
     },
-    getAdminSessionToken()
+    undefined,
+    true
+  );
+}
+
+export async function updatePayoutApi(
+  payoutId: string,
+  updates: {
+    status?: 'Paid' | 'Pending';
+    referenceId?: string;
+    paymentMethod?: 'UPI' | 'Bank Transfer' | 'Cash';
+    notes?: string;
+  }
+): Promise<{ payout: AgentPayoutRecord; payouts?: AgentPayoutRecord[] }> {
+  return apiRequest(
+    `/api/admin/payouts/${encodeURIComponent(payoutId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    },
+    undefined,
+    true
+  );
+}
+
+export async function deletePayoutApi(
+  payoutId: string
+): Promise<{ success: boolean; payouts?: AgentPayoutRecord[] }> {
+  return apiRequest(
+    `/api/admin/payouts/${encodeURIComponent(payoutId)}`,
+    { method: 'DELETE' },
+    undefined,
+    true
   );
 }
 
 // =========================================================================
-// FIELD AGENT APP AUTHENTICATION & SELF-PORTAL APIs
+// FIELD AGENT APP AUTHENTICATION & STRICTLY SCOPED SELF-PORTAL APIs
 // =========================================================================
 
-export async function loginFieldAgentApi(params: {
-  loginId: string;
-  password: string;
-}): Promise<{
-  token: string;
+export interface FieldAgentSessionPayload {
   agent: FieldAgentRecord;
   attendance: AgentAttendanceRecord[];
   payouts: AgentPayoutRecord[];
-}> {
-  const res = await apiRequest<{
-    token: string;
-    agent: FieldAgentRecord;
-    attendance: AgentAttendanceRecord[];
-    payouts: AgentPayoutRecord[];
-  }>('/api/field-agent/login', {
-    method: 'POST',
-    body: JSON.stringify(params),
-  });
-  setFieldAgentSessionToken(res.token);
-  return res;
+  bookings: Booking[];
+  partOrders: PartDeliveryOrder[];
+}
+
+export async function startFieldAgentSession(
+  idToken?: string
+): Promise<FieldAgentSessionPayload> {
+  return apiRequest<FieldAgentSessionPayload>(
+    '/api/field-agent/session',
+    { method: 'POST' },
+    idToken,
+    true
+  );
 }
 
 export async function logoutFieldAgentApi(): Promise<void> {
-  const token = getFieldAgentSessionToken();
-  setFieldAgentSessionToken(null);
-  if (!token) return;
   try {
-    await apiRequest('/api/field-agent/logout', { method: 'POST' }, token);
+    const token = await getFreshIdToken();
+    if (!token) return;
+    await apiRequest('/api/field-agent/logout', { method: 'POST' }, token, true);
   } catch {
     // Ignore network failures on logout
   }
 }
 
-export async function fetchFieldAgentPortalData(): Promise<{
-  agent: FieldAgentRecord;
-  attendance: AgentAttendanceRecord[];
-  payouts: AgentPayoutRecord[];
-}> {
-  return apiRequest<{
-    agent: FieldAgentRecord;
-    attendance: AgentAttendanceRecord[];
-    payouts: AgentPayoutRecord[];
-  }>('/api/field-agent/me', { method: 'GET' }, getFieldAgentSessionToken());
+export async function fetchFieldAgentPortalData(): Promise<FieldAgentSessionPayload> {
+  return apiRequest<FieldAgentSessionPayload>(
+    '/api/field-agent/me',
+    { method: 'GET' },
+    undefined,
+    true
+  );
 }
 
 export async function updateFieldAgentDutyStatusApi(
@@ -278,6 +451,62 @@ export async function updateFieldAgentDutyStatusApi(
       method: 'PATCH',
       body: JSON.stringify({ dutyStatus }),
     },
-    getFieldAgentSessionToken()
+    undefined,
+    true
+  );
+}
+
+export async function fieldAgentAcceptBookingApi(bookingId: string): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/field-agent/bookings/${encodeURIComponent(bookingId)}/accept`,
+    { method: 'PATCH' },
+    undefined,
+    true
+  );
+}
+
+export async function fieldAgentCancelBookingApi(
+  bookingId: string,
+  reason: string
+): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/field-agent/bookings/${encodeURIComponent(bookingId)}/cancel`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
+    },
+    undefined,
+    true
+  );
+}
+
+export async function fieldAgentUpdateEstimationApi(
+  bookingId: string,
+  costItems: CostItem[]
+): Promise<{ booking: Booking }> {
+  return apiRequest<{ booking: Booking }>(
+    `/api/field-agent/bookings/${encodeURIComponent(bookingId)}/estimation`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ cost_items: costItems }),
+    },
+    undefined,
+    true
+  );
+}
+
+export async function fieldAgentUpdatePartOrderStatusApi(
+  orderId: string,
+  status: 'Out for Delivery' | 'Delivered',
+  otpCode?: string
+): Promise<{ order: PartDeliveryOrder }> {
+  return apiRequest<{ order: PartDeliveryOrder }>(
+    `/api/field-agent/part-orders/${encodeURIComponent(orderId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status, otpCode }),
+    },
+    undefined,
+    true
   );
 }

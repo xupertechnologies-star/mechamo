@@ -79,19 +79,19 @@ export function HowItWorks() {
   ];
 
   return (
-    <section id="how-it-works" className="py-16 sm:py-20 border-b border-[#262626] bg-[#0E0E0E]">
+    <section id="how-it-works" className="py-16 sm:py-20 border-b border-[#262B34] bg-[#101216]">
       <div className="max-w-[1360px] mx-auto px-6 sm:px-10">
         {/* Header */}
         <div className="max-w-2xl">
-          <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#FF7A00] uppercase">
+          <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#F5A623] uppercase">
             <span>THE MECHAMO PROTOCOL</span>
             <span aria-hidden="true">·</span>
             <span>TRANSPARENT FROM ARRIVAL TO HANDOVER</span>
           </div>
-          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold uppercase text-white mt-2 tracking-tight">
+          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-white mt-2 tracking-tight">
             How Mobile Automotive Care Actually Works.
           </h2>
-          <p className="text-sm sm:text-base text-[#999999] mt-3 leading-relaxed">
+          <p className="text-sm sm:text-base text-[#A1A7B3] mt-3 leading-relaxed">
             We eliminated the greasy waiting room, mystery telephone bills, and unauthorized parts swaps.
             Here is the step-by-step workflow behind every Mechamo mobile bay dispatch.
           </p>
@@ -108,20 +108,20 @@ export function HowItWorks() {
                 onClick={() => setActiveStep(idx)}
                 className={`border transition-all p-6 sm:p-7 flex flex-col justify-between cursor-pointer ${
                   isSelected
-                    ? 'border-[#FF7A00] bg-[#16120B]'
-                    : 'border-[#242424] bg-[#111111] hover:border-[#383838]'
+                    ? 'border-[#F5A623] bg-[#16120B]'
+                    : 'border-[#252932] bg-[#14161A] hover:border-[#3C4352]'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tech text-xs tracking-wider font-bold text-[#FF7A00]">
+                    <span className="font-mono-tech text-xs tracking-wider font-bold text-[#F5A623]">
                       STEP {st.stepNumber}
                     </span>
                     <div
                       className={`w-9 h-9 grid place-items-center ${
                         isSelected
-                          ? 'bg-[#FF7A00] text-black'
-                          : 'bg-[#181818] text-[#888888]'
+                          ? 'bg-[#F5A623] text-black'
+                          : 'bg-[#1B1F26] text-[#8E96A4]'
                       }`}
                     >
                       <Icon size={18} />
@@ -132,20 +132,20 @@ export function HowItWorks() {
                     {st.title}
                   </h3>
 
-                  <p className="text-xs text-[#888888] mt-2 font-medium">
+                  <p className="text-xs text-[#8E96A4] mt-2 font-medium">
                     {st.headline}
                   </p>
 
-                  <p className="text-xs text-[#CCCCCC] mt-3 leading-relaxed">
+                  <p className="text-xs text-[#D1D6E0] mt-3 leading-relaxed">
                     {st.description}
                   </p>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-[#222222]">
-                  <ul className="space-y-1.5 text-[11px] text-[#A0A0A0]">
+                <div className="mt-6 pt-4 border-t border-[#22262E]">
+                  <ul className="space-y-1.5 text-[11px] text-[#A6AEBA]">
                     {st.details.map((d, dIdx) => (
                       <li key={dIdx} className="flex items-start gap-1.5">
-                        <CheckCircle size={12} className="text-[#A3E635] shrink-0 mt-0.5" />
+                        <CheckCircle size={12} className="text-[#E5B85B] shrink-0 mt-0.5" />
                         <span>{d}</span>
                       </li>
                     ))}
@@ -157,29 +157,29 @@ export function HowItWorks() {
         </div>
 
         {/* Inside The Mobile Bay Van Box */}
-        <div className="mt-14 p-6 sm:p-8 border border-[#262626] bg-[#121212]">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-[#222222]">
+        <div className="mt-14 p-6 sm:p-8 border border-[#262B34] bg-[#14161A]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-[#22262E]">
             <div>
-              <div className="flex items-center gap-2 text-[10px] font-mono-tech uppercase text-[#A3E635]">
+              <div className="flex items-center gap-2 text-[10px] font-mono-tech uppercase text-[#E5B85B]">
                 <Cpu size={12} />
                 <span>MECHAMO MOBILE FLEET SPECIFICATION</span>
               </div>
               <h3 className="font-display text-2xl font-semibold text-white mt-1">
                 Inside Van Unit 04: Industrial-Grade Mobile Equipment
               </h3>
-              <p className="text-xs text-[#888888] mt-1 max-w-xl">
+              <p className="text-xs text-[#8E96A4] mt-1 max-w-xl">
                 We don’t arrive with a basic toolbox in a hatchback boot. Every Mechamo van is a
                 custom-fabricated mobile workshop compliant with ARAI and ISO 9001 automotive safety standards.
               </p>
             </div>
 
-            <div className="flex items-center gap-4 text-xs font-mono-tech text-[#CCCCCC] shrink-0">
+            <div className="flex items-center gap-4 text-xs font-mono-tech text-[#D1D6E0] shrink-0">
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#A3E635]" />
+                <span className="w-2 h-2 rounded-full bg-[#E5B85B]" />
                 100% Self-Powered (3.5kW Inverter)
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#FF7A00]" />
+                <span className="w-2 h-2 rounded-full bg-[#F5A623]" />
                 Zero Site Mess Guarantee
               </span>
             </div>
@@ -189,16 +189,16 @@ export function HowItWorks() {
             {vanEquipment.map((eq, i) => (
               <div
                 key={i}
-                className="p-3.5 border border-[#222222] bg-[#0A0A0A] flex items-start gap-3"
+                className="p-3.5 border border-[#22262E] bg-[#0B0C0E] flex items-start gap-3"
               >
-                <div className="w-7 h-7 bg-[#1C1C1C] text-[#FF7A00] grid place-items-center shrink-0 text-xs font-mono-tech font-bold">
+                <div className="w-7 h-7 bg-[#20242D] text-[#F5A623] grid place-items-center shrink-0 text-xs font-mono-tech font-bold">
                   0{i + 1}
                 </div>
                 <div>
                   <strong className="block text-xs font-semibold text-white">
                     {eq.name}
                   </strong>
-                  <span className="text-[11px] text-[#888888] font-mono-tech">
+                  <span className="text-[11px] text-[#8E96A4] font-mono-tech">
                     {eq.spec}
                   </span>
                 </div>

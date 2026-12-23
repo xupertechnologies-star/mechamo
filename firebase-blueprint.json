@@ -7,26 +7,37 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique booking reference ID (e.g. MP-2610-8492)"
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique booking reference ID"
         },
         "customer_id": {
           "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID of customer who owns this booking"
         },
         "customer_name": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
           "description": "Name of the vehicle owner or customer"
         },
         "phone": {
           "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
           "description": "Customer contact phone number"
         },
         "address": {
           "type": "string",
+          "maxLength": 300,
           "description": "Doorstep service location address"
         },
         "vehicle": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
           "description": "Vehicle make, model, year, and registration plate"
         },
         "vehicle_type": {
@@ -41,18 +52,22 @@
         },
         "service_type": {
           "type": "string",
+          "maxLength": 60,
           "description": "Service category requested by customer"
         },
         "preferred_date": {
           "type": "string",
+          "maxLength": 60,
           "description": "Requested date of service"
         },
         "preferred_time": {
           "type": "string",
+          "maxLength": 60,
           "description": "Preferred service time slot window"
         },
         "problem_description": {
           "type": "string",
+          "maxLength": 1000,
           "description": "Customer reported symptoms, diagnostic notes and issues"
         },
         "status": {
@@ -70,35 +85,60 @@
         },
         "inspection_date": {
           "type": "string",
+          "maxLength": 60,
           "description": "Confirmed date of inspection"
         },
         "inspection_time": {
           "type": "string",
+          "maxLength": 60,
           "description": "Confirmed time of inspection"
         },
         "estimated_completion": {
           "type": "string",
+          "maxLength": 100,
           "description": "Estimated completion date and time"
         },
         "issue_note": {
           "type": "string",
+          "maxLength": 1000,
           "description": "Technician diagnosis and inspection findings"
         },
         "assigned_agent_id": {
           "type": "string",
-          "description": "Firebase Auth UID of the assigned technician or agent"
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Firebase Auth UID of the assigned mechanic"
         },
         "assigned_agent": {
           "type": "string",
+          "maxLength": 120,
           "description": "Lead mechanic or mobile technician name"
         },
         "bay_unit": {
           "type": "string",
+          "maxLength": 120,
           "description": "Mobile van unit or service bay identifier"
+        },
+        "allocated_zone": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "City zone allocated for dispatch"
+        },
+        "cost_items": {
+          "type": "array",
+          "description": "Bounded itemized estimation entries (max 60)"
+        },
+        "photos": {
+          "type": "array",
+          "description": "Bounded inspection evidence photo references (max 20)"
         },
         "customer_approved": {
           "type": "boolean",
           "description": "Whether the customer has authorized the itemized estimate"
+        },
+        "mechanic_accepted": {
+          "type": "boolean",
+          "description": "Whether the assigned mechanic accepted the booking"
         },
         "payment_status": {
           "type": "string",
@@ -109,204 +149,427 @@
           "type": "boolean",
           "description": "Whether vehicle handover was signed off"
         },
+        "cancelled_by": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Actor who cancelled the booking"
+        },
+        "cancellation_reason": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Reason provided for cancellation"
+        },
         "createdAt": {
           "type": "string",
+          "maxLength": 64,
           "description": "ISO timestamp of creation"
         },
         "updatedAt": {
           "type": "string",
+          "maxLength": 64,
           "description": "ISO timestamp of last update"
         }
       },
-      "required": ["id", "customer_name", "phone", "vehicle", "status"]
+      "required": ["id", "customer_id", "customer_name", "phone", "vehicle", "status"]
     },
-    "UserProfile": {
-      "title": "UserProfile",
-      "description": "Authenticated user profile for customer or technician",
+    "PartDeliveryOrder": {
+      "title": "PartDeliveryOrder",
+      "description": "Spare parts purchase and last-mile delivery dispatch order",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "customer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "delivery_address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "delivery_zone": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "vehicle_target": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "items": {
+          "type": "array",
+          "description": "Ordered spare parts line items (max 30)"
+        },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash on Delivery"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Pending", "Paid"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Order Placed", "QC & Packing", "Out for Delivery", "Delivered", "Cancelled"]
+        },
+        "orderDate": { "type": "string", "maxLength": 60 },
+        "estimatedDelivery": { "type": "string", "maxLength": 100 },
+        "assigned_agent_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assigned_agent": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bay_unit": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "currentStepIndex": { "type": "number" },
+        "deliveryNotes": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "customer_id", "customer_name", "status", "totalAmount"]
+    },
+    "OrderOtp": {
+      "title": "OrderOtp",
+      "description": "Private handover OTP strictly readable only by the customer who owns the order",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customer_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "otpCode": {
+          "type": "string",
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "orderId", "customer_id", "otpCode"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile for authenticated customers and staff",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID"
         },
         "name": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
           "description": "User display name"
         },
         "email": {
           "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
           "description": "User email address"
         },
         "phone": {
           "type": "string",
+          "maxLength": 40,
           "description": "Contact phone number"
         },
         "role": {
           "type": "string",
-          "enum": ["customer", "agent", "admin"],
+          "enum": ["customer", "mechanic", "delivery", "agent", "admin"],
           "description": "Access control role"
         },
         "default_address": {
           "type": "string",
+          "maxLength": 300,
           "description": "Primary service address"
         },
         "default_vehicle": {
           "type": "string",
+          "maxLength": 200,
           "description": "Primary vehicle in garage"
+        },
+        "fuel_type": {
+          "type": "string",
+          "enum": ["Petrol", "Diesel", "CNG", "Hybrid", "Electric"]
         },
         "membership_tier": {
           "type": "string",
-          "description": "Customer membership tier"
+          "maxLength": 80
+        },
+        "member_since": {
+          "type": "string",
+          "maxLength": 60
         },
         "createdAt": {
           "type": "string",
-          "description": "Creation timestamp"
+          "maxLength": 64
         }
       },
       "required": ["id", "name", "email", "role"]
     },
     "StaffRole": {
       "title": "StaffRole",
-      "description": "Server-authoritative employee role assignment to prevent client-side privilege escalation",
+      "description": "Authoritative role assignment and workforce profile for admins, mechanics, and delivery agents",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID"
         },
         "staffId": {
           "type": "string",
-          "description": "Official employee code (e.g. MP-0842)"
+          "maxLength": 40,
+          "description": "Official employee code"
+        },
+        "loginId": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Primary staff sign-in identifier (email)"
         },
         "role": {
           "type": "string",
-          "enum": ["agent", "admin"],
-          "description": "Privileged role"
+          "enum": ["admin", "mechanic", "delivery", "agent"],
+          "description": "Privileged access role"
         },
-        "bay_unit": {
-          "type": "string",
-          "description": "Assigned mobile bay or workshop van"
+        "active": {
+          "type": "boolean",
+          "description": "Whether this staff account is active"
         },
         "name": {
           "type": "string",
-          "description": "Employee full name"
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "vehicleSpecialty": {
+          "type": "string",
+          "enum": ["2-Wheeler", "4-Wheeler", "Both"]
+        },
+        "specializations": {
+          "type": "array",
+          "description": "Skill tags for mechanic matching (max 15)"
+        },
+        "cityZone": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bay_unit": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "assigned_hub": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "payoutRate": {
+          "type": "number",
+          "description": "Per-job or per-delivery payout rate in INR"
+        },
+        "isLoggedIn": {
+          "type": "boolean",
+          "description": "Whether the staff member is currently checked in on shift"
+        },
+        "dutyStatus": {
+          "type": "string",
+          "enum": ["On Duty", "En Route", "On Break", "Off Duty"]
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "lastLogoutAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
         }
       },
-      "required": ["id", "staffId", "role"]
+      "required": ["id", "staffId", "role", "active"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily staff attendance entry managed by admin or self check-in",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "agentType": { "type": "string", "enum": ["mechanic", "delivery"] },
+        "cityZone": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 20 },
+        "checkInTime": { "type": "string", "maxLength": 30 },
+        "checkOutTime": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Present", "Half Day", "Absent", "On Leave"] },
+        "notes": { "type": "string", "maxLength": 250 }
+      },
+      "required": ["id", "agentId", "date", "status"]
+    },
+    "PayoutRecord": {
+      "title": "PayoutRecord",
+      "description": "Staff payout ledger record managed by admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "agentType": { "type": "string", "enum": ["mechanic", "delivery"] },
+        "amount": { "type": "number" },
+        "jobsCount": { "type": "number" },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "Bank Transfer", "Cash"] },
+        "referenceId": { "type": "string", "maxLength": 80 },
+        "paidAt": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Paid", "Pending"] },
+        "notes": { "type": "string", "maxLength": 250 }
+      },
+      "required": ["id", "agentId", "amount", "status"]
     },
     "CatalogModel": {
       "title": "CatalogModel",
       "description": "Preloaded and custom vehicle brand and model configuration",
       "type": "object",
       "properties": {
-        "brand": {
-          "type": "string",
-          "description": "Automotive brand name"
-        },
-        "model": {
-          "type": "string",
-          "description": "Model line name"
-        },
-        "segment": {
-          "type": "string",
-          "description": "Vehicle engineering category and sizing"
-        },
-        "defaultPlate": {
-          "type": "string",
-          "description": "Example registration plate prefix"
-        }
+        "id": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "model": { "type": "string", "maxLength": 100 },
+        "years": { "type": "array", "description": "Supported manufacturing years (max 40)" },
+        "segment": { "type": "string", "maxLength": 50 },
+        "vehicleType": { "type": "string", "enum": ["2-Wheeler", "4-Wheeler"] },
+        "defaultRegPrefix": { "type": "string", "maxLength": 30 },
+        "defaultPlate": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["brand", "model", "segment"]
     },
     "CatalogPart": {
       "title": "CatalogPart",
-      "description": "OEM replacement spare part item and pricing",
+      "description": "OEM replacement spare part item and segment pricing",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Part identifier"
-        },
-        "name": {
-          "type": "string",
-          "description": "Part name"
-        },
-        "category": {
-          "type": "string",
-          "description": "Component subsystem"
-        },
-        "description": {
-          "type": "string",
-          "description": "Specification details"
-        }
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 100 },
+        "partNumberPattern": { "type": "string", "maxLength": 80 },
+        "pricesBySegment": { "type": "object", "description": "Segment-to-INR price map" },
+        "description": { "type": "string", "maxLength": 500 },
+        "vehicleType": { "type": "string", "enum": ["2-Wheeler", "4-Wheeler", "All"] },
+        "specificBrand": { "type": "string", "maxLength": 100 },
+        "specificModel": { "type": "string", "maxLength": 100 },
+        "specificYear": { "type": "number" },
+        "specificSegment": { "type": "string", "maxLength": 50 },
+        "customPrice": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "category"]
     },
     "CatalogService": {
       "title": "CatalogService",
-      "description": "Standard technical service package and labor rate",
+      "description": "Standard technical service package and segment pricing",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Service identifier"
-        },
-        "name": {
-          "type": "string",
-          "description": "Service title"
-        },
-        "category": {
-          "type": "string",
-          "description": "Service category"
-        },
-        "laborHours": {
-          "type": "number",
-          "description": "Estimated standard hours"
-        },
-        "description": {
-          "type": "string",
-          "description": "Service scope details"
-        }
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 100 },
+        "laborHours": { "type": "number" },
+        "serviceCode": { "type": "string", "maxLength": 80 },
+        "pricesBySegment": { "type": "object", "description": "Segment-to-INR price map" },
+        "description": { "type": "string", "maxLength": 500 },
+        "vehicleType": { "type": "string", "enum": ["2-Wheeler", "4-Wheeler", "All"] },
+        "specificBrand": { "type": "string", "maxLength": 100 },
+        "specificModel": { "type": "string", "maxLength": 100 },
+        "specificYear": { "type": "number" },
+        "specificSegment": { "type": "string", "maxLength": 50 },
+        "customPrice": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "category"]
     }
   },
   "firestore": {
-    "/bookings/{bookingId}": {
-      "schema": {
-        "$ref": "Booking"
-      },
-      "description": "Doorstep service bookings and active job sheets"
-    },
     "/users/{userId}": {
-      "schema": {
-        "$ref": "UserProfile"
-      },
-      "description": "User profiles for authenticated customers and staff"
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profiles (owner or admin only)"
     },
     "/staff_roles/{userId}": {
-      "schema": {
-        "$ref": "StaffRole"
-      },
-      "description": "Server-authoritative employee roles"
+      "schema": { "$ref": "StaffRole" },
+      "description": "Authoritative role assignments and workforce profiles for admin, mechanic, and delivery staff"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "Booking" },
+      "description": "Doorstep service bookings isolated by customer, assigned mechanic, or admin"
+    },
+    "/part_orders/{orderId}": {
+      "schema": { "$ref": "PartDeliveryOrder" },
+      "description": "Spare parts orders isolated by customer, assigned delivery agent, or admin (no OTP stored here)"
+    },
+    "/order_otps/{orderId}": {
+      "schema": { "$ref": "OrderOtp" },
+      "description": "Customer-only delivery handover OTPs (get/create strictly by owning customer; no list, update, delete, admin, or agent read)"
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "AttendanceRecord" },
+      "description": "Daily staff attendance records (read by own agent or admin; self check-in or admin write)"
+    },
+    "/payouts/{payoutId}": {
+      "schema": { "$ref": "PayoutRecord" },
+      "description": "Staff payout ledger (read by own agent or admin; write by admin)"
     },
     "/catalog_models/{modelId}": {
-      "schema": {
-        "$ref": "CatalogModel"
-      },
-      "description": "Vehicle brands and models managed by authorized staff"
+      "schema": { "$ref": "CatalogModel" },
+      "description": "Vehicle brands and models (public read, admin-only write)"
     },
     "/catalog_parts/{partId}": {
-      "schema": {
-        "$ref": "CatalogPart"
-      },
-      "description": "Spare parts catalog and OEM specifications"
+      "schema": { "$ref": "CatalogPart" },
+      "description": "Spare parts catalog and pricing (public read, admin-only write)"
     },
     "/catalog_services/{serviceId}": {
-      "schema": {
-        "$ref": "CatalogService"
-      },
-      "description": "Technical services and standard labor hours"
+      "schema": { "$ref": "CatalogService" },
+      "description": "Service packages catalog and pricing (public read, admin-only write)"
     }
   }
 }

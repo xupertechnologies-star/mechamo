@@ -31,32 +31,32 @@ export function EmergencySOS({ onTriggerSOS }: EmergencySOSProps) {
   };
 
   return (
-    <section id="sos" className="py-14 border-b border-[#262626] bg-[#140D05]">
+    <section id="sos" className="py-14 border-b border-[#262B34] bg-[#171410]">
       <div className="max-w-[1360px] mx-auto px-6 sm:px-10">
         <div className="border border-[#4A2609] bg-[#1C1106] p-6 sm:p-10 relative overflow-hidden">
           {/* Subtle Ambient Glow */}
-          <div className="absolute top-0 right-0 w-96 h-96 bg-[#FF7A00]/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute top-0 right-0 w-96 h-96 bg-[#F5A623]/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* Left Content */}
             <div className="lg:col-span-7">
-              <div className="flex items-center gap-2 text-xs font-mono-tech text-[#FF7A00] tracking-wider uppercase">
+              <div className="flex items-center gap-2 text-xs font-mono-tech text-[#F5A623] tracking-wider uppercase">
                 <AlertTriangle size={15} />
                 <span>RAPID BREAKDOWN & ROADSIDE ASSISTANCE</span>
               </div>
 
-              <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold uppercase text-white mt-2 leading-tight">
+              <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-white mt-2 leading-tight">
                 Stranded With A Dead Battery Or Flat Tyre?
               </h2>
 
-              <p className="text-sm text-[#CCCCCC] mt-3 leading-relaxed max-w-xl">
+              <p className="text-sm text-[#D1D6E0] mt-3 leading-relaxed max-w-xl">
                 Don’t pay exorbitant towing charges to an unfamiliar workshop. A Mechamo mobile rapid bay
                 will arrive at your exact curbside or parking basement in 30 to 45 minutes equipped to get you back on the road.
               </p>
 
               {/* Emergency Options Selector */}
               <div className="mt-6 space-y-2">
-                <span className="font-mono-tech text-[10px] text-[#A0A0A0] uppercase block">
+                <span className="font-mono-tech text-[10px] text-[#A6AEBA] uppercase block">
                   SELECT IMMEDIATE EMERGENCY ISSUE:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -67,12 +67,12 @@ export function EmergencySOS({ onTriggerSOS }: EmergencySOSProps) {
                       onClick={() => setSelectedIssue(opt.label)}
                       className={`text-left p-3 border text-xs transition-colors cursor-pointer ${
                         selectedIssue === opt.label
-                          ? 'border-[#FF7A00] bg-[#291605] text-white'
-                          : 'border-[#331E0C] bg-[#120B04] text-[#A0A0A0] hover:text-white'
+                          ? 'border-[#F5A623] bg-[#291605] text-white'
+                          : 'border-[#331E0C] bg-[#120B04] text-[#A6AEBA] hover:text-white'
                       }`}
                     >
                       <strong className="block text-white font-medium">{opt.label}</strong>
-                      <span className="text-[10px] text-[#888888] mt-0.5 block">{opt.desc}</span>
+                      <span className="text-[10px] text-[#8E96A4] mt-0.5 block">{opt.desc}</span>
                     </button>
                   ))}
                 </div>
@@ -83,35 +83,35 @@ export function EmergencySOS({ onTriggerSOS }: EmergencySOSProps) {
             <div className="lg:col-span-5 border border-[#3D2008] bg-[#0F0802] p-6 sm:p-7 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-[#2B1707] pb-3">
-                  <span className="font-mono-tech text-[10px] text-[#FF7A00] uppercase tracking-wider">
+                  <span className="font-mono-tech text-[10px] text-[#F5A623] uppercase tracking-wider">
                     24/7 DISPATCH COMMAND
                   </span>
-                  <span className="font-mono-tech text-xs text-[#A3E635] flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#A3E635] animate-pulse" />
+                  <span className="font-mono-tech text-xs text-[#E5B85B] flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#E5B85B] animate-pulse" />
                     HOTLINE LIVE
                   </span>
                 </div>
 
                 <div className="mt-5">
-                  <span className="text-xs text-[#888888] block">Emergency Toll-Free Helpline:</span>
+                  <span className="text-xs text-[#8E96A4] block">Emergency Toll-Free Helpline:</span>
                   <a
                     href="tel:18006324266"
-                    className="font-display text-3xl font-bold text-white hover:text-[#FF7A00] transition-colors mt-1 block tracking-wider"
+                    className="font-display text-3xl font-bold text-white hover:text-[#F5A623] transition-colors mt-1 block tracking-wider"
                   >
                     1800-MECHAMO
                   </a>
-                  <span className="text-[11px] font-mono-tech text-[#777777] block mt-0.5">
+                  <span className="text-[11px] font-mono-tech text-[#7C8594] block mt-0.5">
                     (1800-632-4266) · Direct connection to mobile dispatcher
                   </span>
                 </div>
 
-                <div className="mt-5 pt-4 border-t border-[#2B1707] space-y-1.5 text-xs text-[#CCCCCC]">
+                <div className="mt-5 pt-4 border-t border-[#2B1707] space-y-1.5 text-xs text-[#D1D6E0]">
                   <div className="flex items-center gap-2">
-                    <Clock size={13} className="text-[#FF7A00]" />
+                    <Clock size={13} className="text-[#F5A623]" />
                     <span>Average roadside arrival: 32 minutes</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 size={13} className="text-[#A3E635]" />
+                    <CheckCircle2 size={13} className="text-[#E5B85B]" />
                     <span>Fixed upfront pricing: No surge or towing gouging</span>
                   </div>
                 </div>
@@ -119,11 +119,11 @@ export function EmergencySOS({ onTriggerSOS }: EmergencySOSProps) {
 
               <div className="mt-6 pt-5 border-t border-[#2B1707]">
                 {dispatched ? (
-                  <div className="p-3 bg-[#241304] border border-[#FF7A00] text-center">
-                    <span className="font-mono-tech text-xs text-[#A3E635] font-semibold block">
+                  <div className="p-3 bg-[#241304] border border-[#F5A623] text-center">
+                    <span className="font-mono-tech text-xs text-[#E5B85B] font-semibold block">
                       SOS REQUEST SENT TO NEAREST MOBILE VAN
                     </span>
-                    <span className="text-[11px] text-[#CCCCCC] mt-1 block">
+                    <span className="text-[11px] text-[#D1D6E0] mt-1 block">
                       Dispatching for: {selectedIssue}. Form updated below.
                     </span>
                   </div>
@@ -131,7 +131,7 @@ export function EmergencySOS({ onTriggerSOS }: EmergencySOSProps) {
                   <button
                     type="button"
                     onClick={handleSOSSubmit}
-                    className="w-full py-3.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-display text-base font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-transform active:scale-98 cursor-pointer"
+                    className="w-full py-3.5 bg-[#F5A623] hover:bg-[#E09619] text-black font-display text-base font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-transform active:scale-98 cursor-pointer"
                   >
                     <Zap size={16} />
                     <span>Request Immediate Emergency Van</span>

@@ -28,7 +28,6 @@ import {
   Booking,
   CustomerProfile,
   formatINR,
-  LOGGED_IN_CUSTOMER,
 } from '../data/seedData';
 import { isTwoWheeler } from '../data/vehicleCatalog';
 
@@ -176,18 +175,18 @@ export function ServiceHistory({
   if (!currentCustomer) {
     return (
       <div className="service-history-container max-w-[1360px] mx-auto px-6 sm:px-10 py-16">
-        <div className="max-w-xl mx-auto p-8 border border-[#2A2A2A] bg-[#111111] text-center shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#FF7A00]/10 to-transparent pointer-events-none" />
-          <div className="w-14 h-14 rounded-full bg-[#1A1A1A] border border-[#333333] flex items-center justify-center mx-auto text-[#FF7A00] mb-4">
+        <div className="max-w-xl mx-auto p-8 border border-[#2C313C] bg-[#14161A] text-center shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#F5A623]/10 to-transparent pointer-events-none" />
+          <div className="w-14 h-14 rounded-full bg-[#1E222A] border border-[#363D4A] flex items-center justify-center mx-auto text-[#F5A623] mb-4">
             <ShieldCheck size={28} />
           </div>
-          <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[#A3E635] block mb-1">
+          <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[#E5B85B] block mb-1">
             PRIVACY & DATA ISOLATION
           </span>
           <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase text-white mb-3">
             Customer Service History
           </h2>
-          <p className="text-xs sm:text-sm text-[#888888] leading-relaxed mb-6">
+          <p className="text-xs sm:text-sm text-[#8E96A4] leading-relaxed mb-6">
             To ensure complete customer privacy, service records, diagnostic inspection sheets, and official invoices are only accessible to the verified vehicle owner. Please sign in to view your past visits.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -195,7 +194,7 @@ export function ServiceHistory({
               <button
                 type="button"
                 onClick={onOpenCustomerAuth}
-                className="w-full sm:w-auto px-6 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-md"
+                className="w-full sm:w-auto px-6 py-3 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-md"
               >
                 Customer Sign In
               </button>
@@ -203,7 +202,7 @@ export function ServiceHistory({
             <button
               type="button"
               onClick={onBookNewVisit}
-              className="w-full sm:w-auto px-6 py-3 bg-[#1C1C1C] hover:bg-[#282828] border border-[#333333] text-white text-xs font-semibold cursor-pointer transition-colors"
+              className="w-full sm:w-auto px-6 py-3 bg-[#20242D] hover:bg-[#2B303A] border border-[#363D4A] text-white text-xs font-semibold cursor-pointer transition-colors"
             >
               Book Service Visit
             </button>
@@ -216,32 +215,32 @@ export function ServiceHistory({
   return (
     <div className="service-history-container max-w-[1360px] mx-auto px-6 sm:px-10 py-10 lg:py-14 space-y-8">
       {/* SECTION 1: CUSTOMER IDENTITY BANNER & LIFETIME TELEMETRY BAR */}
-      <div className="border border-[#262626] bg-[#111111] p-6 sm:p-8 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#FF7A00]/10 via-[#A3E635]/5 to-transparent pointer-events-none" />
+      <div className="border border-[#262B34] bg-[#14161A] p-6 sm:p-8 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#F5A623]/10 via-[#E5B85B]/5 to-transparent pointer-events-none" />
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
-            <div className="flex items-center gap-2.5 font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[#A3E635]">
-              <span className="w-2 h-2 rounded-full bg-[#A3E635] animate-pulse" />
+            <div className="flex items-center gap-2.5 font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[#E5B85B]">
+              <span className="w-2 h-2 rounded-full bg-[#E5B85B] animate-pulse" />
               <span>LOGGED-IN CUSTOMER · SERVICE HISTORY LOG</span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white">
               {currentCustomer.name}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-[#999999] font-mono-tech">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-[#A1A7B3] font-mono-tech">
               <span className="flex items-center gap-1.5 text-white">
-                <Car size={13} className="text-[#FF7A00]" />
+                <Car size={13} className="text-[#F5A623]" />
                 {currentCustomer.default_vehicle}
               </span>
-              <span aria-hidden="true" className="text-[#444444]">·</span>
+              <span aria-hidden="true" className="text-[#4A5263]">·</span>
               <span className="flex items-center gap-1.5">
-                <Phone size={13} className="text-[#A3E635]" />
+                <Phone size={13} className="text-[#E5B85B]" />
                 {currentCustomer.phone}
               </span>
-              <span aria-hidden="true" className="text-[#444444]">·</span>
-              <span className="px-2 py-0.5 bg-[#1F2913] border border-[#3A521E] text-[#A3E635] text-[10px] font-bold uppercase tracking-wider">
+              <span aria-hidden="true" className="text-[#4A5263]">·</span>
+              <span className="px-2 py-0.5 bg-[#1F2913] border border-[#3A521E] text-[#E5B85B] text-[10px] font-bold uppercase tracking-wider">
                 {currentCustomer.membership_tier}
               </span>
             </div>
@@ -251,7 +250,7 @@ export function ServiceHistory({
             <button
               type="button"
               onClick={onBookNewVisit}
-              className="px-5 py-3 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-5 py-3 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Wrench size={14} />
               <span>Book New Service Visit</span>
@@ -260,67 +259,67 @@ export function ServiceHistory({
         </div>
 
         {/* 4 Quantitative Lifetime Metrics */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6 mt-6 border-t border-[#222222]">
-          <div className="p-4 bg-[#0A0A0A] border border-[#222222]">
-            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#888888]">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6 mt-6 border-t border-[#22262E]">
+          <div className="p-4 bg-[#0B0C0E] border border-[#22262E]">
+            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#8E96A4]">
               Completed Visits
             </span>
             <strong className="block font-display text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">
-              {totalCompletedCount} <span className="text-xs font-normal text-[#A3E635]">Jobs</span>
+              {totalCompletedCount} <span className="text-xs font-normal text-[#E5B85B]">Jobs</span>
             </strong>
-            <span className="text-[11px] text-[#777777] mt-0.5 block">100% Mobile Workshop delivery</span>
+            <span className="text-[11px] text-[#7C8594] mt-0.5 block">100% Mobile Workshop delivery</span>
           </div>
 
-          <div className="p-4 bg-[#0A0A0A] border border-[#222222]">
-            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#888888]">
+          <div className="p-4 bg-[#0B0C0E] border border-[#22262E]">
+            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#8E96A4]">
               Total Invested
             </span>
-            <strong className="block font-display text-2xl sm:text-3xl font-bold text-[#FF7A00] mt-1 tabular-nums">
+            <strong className="block font-display text-2xl sm:text-3xl font-bold text-[#F5A623] mt-1 tabular-nums">
               {formatINR(totalSpend)}
             </strong>
-            <span className="text-[11px] text-[#777777] mt-0.5 block">100% Itemized & Tax-paid</span>
+            <span className="text-[11px] text-[#7C8594] mt-0.5 block">100% Itemized & Tax-paid</span>
           </div>
 
-          <div className="p-4 bg-[#0A0A0A] border border-[#222222]">
-            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#888888]">
+          <div className="p-4 bg-[#0B0C0E] border border-[#22262E]">
+            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#8E96A4]">
               OEM Warranty Status
             </span>
-            <strong className="block font-display text-2xl sm:text-3xl font-bold text-[#A3E635] mt-1">
+            <strong className="block font-display text-2xl sm:text-3xl font-bold text-[#E5B85B] mt-1">
               Active
             </strong>
-            <span className="text-[11px] text-[#777777] mt-0.5 block">12 Mo / 15,000 km guarantee</span>
+            <span className="text-[11px] text-[#7C8594] mt-0.5 block">12 Mo / 15,000 km guarantee</span>
           </div>
 
-          <div className="p-4 bg-[#0A0A0A] border border-[#222222]">
-            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#888888]">
+          <div className="p-4 bg-[#0B0C0E] border border-[#22262E]">
+            <span className="block font-mono-tech text-[10px] uppercase tracking-wider text-[#8E96A4]">
               OEM Parts Replaced
             </span>
             <strong className="block font-display text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">
-              {totalPartsReplaced} <span className="text-xs font-normal text-[#FF7A00]">Items</span>
+              {totalPartsReplaced} <span className="text-xs font-normal text-[#F5A623]">Items</span>
             </strong>
-            <span className="text-[11px] text-[#777777] mt-0.5 block">Genuine spec verified</span>
+            <span className="text-[11px] text-[#7C8594] mt-0.5 block">Genuine spec verified</span>
           </div>
         </div>
       </div>
 
       {/* SECTION 2: SEARCH, SYSTEMATIC SORT & FILTER BAR */}
-      <div className="border border-[#262626] bg-[#0E0E0E] p-4 sm:p-5 space-y-4">
+      <div className="border border-[#262B34] bg-[#101216] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
           {/* Search Input */}
           <div className="relative flex-1 max-w-md">
-            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777]" />
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C8594]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by ID, vehicle plate, part, or service..."
-              className="w-full bg-[#141414] border border-[#2A2A2A] focus:border-[#FF7A00] text-xs text-white pl-10 pr-4 py-2.5 outline-none transition-colors"
+              className="w-full bg-[#181B21] border border-[#2C313C] focus:border-[#F5A623] text-xs text-white pl-10 pr-4 py-2.5 outline-none transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#888888] hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#8E96A4] hover:text-white cursor-pointer"
               >
                 <X size={13} />
               </button>
@@ -329,14 +328,14 @@ export function ServiceHistory({
 
           {/* Systematic Sorting Controls */}
           <div className="flex items-center gap-2.5">
-            <span className="text-[10px] font-mono-tech text-[#888888] uppercase flex items-center gap-1 shrink-0">
-              <SlidersHorizontal size={12} className="text-[#FF7A00]" />
+            <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase flex items-center gap-1 shrink-0">
+              <SlidersHorizontal size={12} className="text-[#F5A623]" />
               <span>Systematic Order:</span>
             </span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-[#141414] border border-[#2A2A2A] focus:border-[#FF7A00] text-xs text-white px-3 py-2 outline-none cursor-pointer"
+              className="bg-[#181B21] border border-[#2C313C] focus:border-[#F5A623] text-xs text-white px-3 py-2 outline-none cursor-pointer"
             >
               <option value="date-desc">Most Recent First (Chronological)</option>
               <option value="date-asc">Oldest First (Ascending Date)</option>
@@ -348,7 +347,7 @@ export function ServiceHistory({
             <button
               type="button"
               onClick={handleExpandAll}
-              className="px-3 py-2 border border-[#2E2E2E] hover:border-[#FF7A00] bg-[#141414] text-xs text-[#CCCCCC] hover:text-white transition-colors cursor-pointer shrink-0 font-mono-tech text-[11px]"
+              className="px-3 py-2 border border-[#313744] hover:border-[#F5A623] bg-[#181B21] text-xs text-[#D1D6E0] hover:text-white transition-colors cursor-pointer shrink-0 font-mono-tech text-[11px]"
             >
               {expandedBookingIds.size === filteredBookings.length ? 'Collapse All' : 'Expand All'}
             </button>
@@ -356,7 +355,7 @@ export function ServiceHistory({
         </div>
 
         {/* Filter Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 pt-2 border-t border-[#1C1C1C]">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 pt-2 border-t border-[#20242D]">
           <span className="text-[10px] font-mono-tech text-[#666666] uppercase mr-1 hidden sm:inline">
             Filter:
           </span>
@@ -374,8 +373,8 @@ export function ServiceHistory({
               onClick={() => setSelectedCategory(cat.value)}
               className={`px-3 py-1.5 text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 selectedCategory === cat.value
-                  ? 'bg-[#FF7A00] text-black font-bold shadow-xs'
-                  : 'bg-[#161616] border border-[#2A2A2A] text-[#888888] hover:text-white'
+                  ? 'bg-[#F5A623] text-black font-bold shadow-xs'
+                  : 'bg-[#1A1D23] border border-[#2C313C] text-[#8E96A4] hover:text-white'
               }`}
             >
               {cat.label}
@@ -385,7 +384,7 @@ export function ServiceHistory({
       </div>
 
       {downloadNotice && (
-        <div className="p-3.5 bg-[#1B2611] border border-[#3A521E] text-xs text-[#A3E635] flex items-center gap-2 font-mono-tech animate-fadeIn">
+        <div className="p-3.5 bg-[#1B1810] border border-[#3A521E] text-xs text-[#E5B85B] flex items-center gap-2 font-mono-tech animate-fadeIn">
           <CheckCircle2 size={15} />
           <span>{downloadNotice}</span>
         </div>
@@ -393,14 +392,14 @@ export function ServiceHistory({
 
       {/* SECTION 3: SYSTEMATIC LIST OF COMPLETED BOOKINGS (EXPANDS COMPLETE ORDER IN-PLACE) */}
       {filteredBookings.length === 0 ? (
-        <div className="p-12 text-center border border-[#262626] bg-[#111111] space-y-4">
-          <div className="w-12 h-12 rounded-full bg-[#24160A] text-[#FF7A00] grid place-items-center mx-auto">
+        <div className="p-12 text-center border border-[#262B34] bg-[#14161A] space-y-4">
+          <div className="w-12 h-12 rounded-full bg-[#1F190E] text-[#F5A623] grid place-items-center mx-auto">
             <FileText size={22} />
           </div>
           <h3 className="font-display text-2xl font-bold uppercase text-white">
             No Service Records Found
           </h3>
-          <p className="text-xs sm:text-sm text-[#888888] max-w-md mx-auto">
+          <p className="text-xs sm:text-sm text-[#8E96A4] max-w-md mx-auto">
             {searchQuery || selectedCategory !== 'All'
               ? 'No service history records match your search or category filter. Try clearing the query or selecting "All Records".'
               : 'You do not have any past completed bookings under this customer record yet.'}
@@ -408,7 +407,7 @@ export function ServiceHistory({
           <button
             type="button"
             onClick={onBookNewVisit}
-            className="px-5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
+            className="px-5 py-2.5 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <Wrench size={14} />
             <span>Schedule Service Visit</span>
@@ -416,12 +415,12 @@ export function ServiceHistory({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-[#888888] font-mono-tech px-1">
+          <div className="flex items-center justify-between text-xs text-[#8E96A4] font-mono-tech px-1">
             <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#A3E635]" />
+              <span className="w-2 h-2 rounded-full bg-[#E5B85B]" />
               <span>SHOWING {filteredBookings.length} SYSTEMATICALLY ORDERED RECORD{filteredBookings.length === 1 ? '' : 'S'}</span>
             </span>
-            <span className="text-[#FF7A00] text-[11px]">
+            <span className="text-[#F5A623] text-[11px]">
               {sortBy === 'date-desc' && 'SORT: NEWEST FIRST'}
               {sortBy === 'date-asc' && 'SORT: OLDEST FIRST'}
               {sortBy === 'amount-desc' && 'SORT: HIGHEST BILLED TOTAL'}
@@ -449,8 +448,8 @@ export function ServiceHistory({
                 key={booking.id}
                 className={`border transition-all duration-200 overflow-hidden ${
                   isExpanded
-                    ? 'border-[#FF7A00]/70 bg-[#111111] shadow-lg'
-                    : 'border-[#262626] bg-[#0E0E0E] hover:border-[#444444]'
+                    ? 'border-[#F5A623]/70 bg-[#14161A] shadow-lg'
+                    : 'border-[#262B34] bg-[#101216] hover:border-[#4A5263]'
                 }`}
               >
                 {/* Header Row: Clickable to expand complete order in-place */}
@@ -464,19 +463,19 @@ export function ServiceHistory({
                       toggleExpand(booking.id);
                     }
                   }}
-                  className="p-5 sm:p-6 bg-[#141414]/90 hover:bg-[#181818] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors select-none"
+                  className="p-5 sm:p-6 bg-[#181B21]/90 hover:bg-[#1B1F26] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors select-none"
                 >
                   <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
                     {/* Systematic Index & Vehicle Icon Badge */}
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono-tech text-[11px] font-bold text-[#FF7A00] bg-[#24160A] border border-[#FF7A00]/30 px-2 py-1">
+                      <span className="font-mono-tech text-[11px] font-bold text-[#F5A623] bg-[#1F190E] border border-[#F5A623]/30 px-2 py-1">
                         #{String(index + 1).padStart(2, '0')}
                       </span>
                       <div
                         className={`w-10 h-10 rounded-xs grid place-items-center ${
                           isBike
-                            ? 'bg-[#182318] text-[#A3E635] border border-[#2D3E1A]'
-                            : 'bg-[#221A12] text-[#FF7A00] border border-[#3E230B]'
+                            ? 'bg-[#1A1710] text-[#E5B85B] border border-[#47391E]'
+                            : 'bg-[#1F1910] text-[#F5A623] border border-[#4A3716]'
                         }`}
                       >
                         {isBike ? <Bike size={20} /> : <Car size={20} />}
@@ -485,10 +484,10 @@ export function ServiceHistory({
 
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-tech text-xs text-[#FF7A00] font-bold">
+                        <span className="font-mono-tech text-xs text-[#F5A623] font-bold">
                           {booking.id}
                         </span>
-                        <span className="px-2 py-0.5 bg-[#1B2611] border border-[#3A521E] text-[#A3E635] text-[10px] font-mono-tech font-bold uppercase tracking-wider inline-flex items-center gap-1">
+                        <span className="px-2 py-0.5 bg-[#1B1810] border border-[#3A521E] text-[#E5B85B] text-[10px] font-mono-tech font-bold uppercase tracking-wider inline-flex items-center gap-1">
                           <CheckCircle2 size={11} />
                           Completed
                         </span>
@@ -498,7 +497,7 @@ export function ServiceHistory({
                         <span
                           className={`px-2 py-0.5 text-[10px] font-mono-tech uppercase font-bold ${
                             isBike
-                              ? 'bg-[#1A2514] text-[#A3E635] border border-[#2B3E1E]'
+                              ? 'bg-[#1A2514] text-[#E5B85B] border border-[#2B3E1E]'
                               : 'bg-[#1B2129] text-[#60A5FA] border border-[#26374A]'
                           }`}
                         >
@@ -510,14 +509,14 @@ export function ServiceHistory({
                         {booking.vehicle}
                       </h2>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#888888] font-mono-tech">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#8E96A4] font-mono-tech">
                         <span className="flex items-center gap-1">
-                          <Calendar size={12} className="text-[#A3E635]" />
+                          <Calendar size={12} className="text-[#E5B85B]" />
                           {booking.preferred_date}
                         </span>
-                        <span aria-hidden="true" className="text-[#444444]">·</span>
+                        <span aria-hidden="true" className="text-[#4A5263]">·</span>
                         <span className="flex items-center gap-1 truncate max-w-xs">
-                          <MapPin size={12} className="text-[#FF7A00] shrink-0" />
+                          <MapPin size={12} className="text-[#F5A623] shrink-0" />
                           <span className="truncate">{booking.address}</span>
                         </span>
                       </div>
@@ -525,15 +524,15 @@ export function ServiceHistory({
                   </div>
 
                   {/* Right Cost Summary & In-Place Accordion Button */}
-                  <div className="flex items-center justify-between md:justify-end gap-5 pt-3 md:pt-0 border-t md:border-t-0 border-[#222222]">
+                  <div className="flex items-center justify-between md:justify-end gap-5 pt-3 md:pt-0 border-t md:border-t-0 border-[#22262E]">
                     <div className="text-left md:text-right">
-                      <span className="text-[10px] font-mono-tech text-[#888888] uppercase block">
+                      <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase block">
                         Total Billed
                       </span>
-                      <strong className="font-display text-xl sm:text-2xl font-bold text-[#FF7A00] tabular-nums block">
+                      <strong className="font-display text-xl sm:text-2xl font-bold text-[#F5A623] tabular-nums block">
                         {formatINR(bookingTotal)}
                       </strong>
-                      <span className="text-[10px] font-mono-tech text-[#A3E635] block">
+                      <span className="text-[10px] font-mono-tech text-[#E5B85B] block">
                         {booking.cost_items?.length || 0} Line Items
                       </span>
                     </div>
@@ -546,8 +545,8 @@ export function ServiceHistory({
                       }}
                       className={`px-3 py-2 border text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 min-h-[38px] ${
                         isExpanded
-                          ? 'bg-[#FF7A00] text-black border-[#FF7A00] font-bold'
-                          : 'bg-[#181818] border-[#333333] text-white hover:border-[#FF7A00]'
+                          ? 'bg-[#F5A623] text-black border-[#F5A623] font-bold'
+                          : 'bg-[#1B1F26] border-[#363D4A] text-white hover:border-[#F5A623]'
                       }`}
                     >
                       <span>{isExpanded ? 'Hide Details' : 'View Complete Order'}</span>
@@ -558,49 +557,51 @@ export function ServiceHistory({
 
                 {/* COMPLETE ORDER DETAILS ACCORDION — EXPANDS THERE ITSELF */}
                 {isExpanded && (
-                  <div className="p-6 sm:p-8 space-y-6 border-t border-[#222222] bg-[#0C0C0C] animate-fadeIn">
+                  <div className="p-6 sm:p-8 space-y-6 border-t border-[#22262E] bg-[#101216] animate-fadeIn">
                     {/* Order Metadata Strip */}
-                    <div className="p-4 bg-[#141414] border border-[#262626] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono-tech">
+                    <div className="p-4 bg-[#181B21] border border-[#262B34] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono-tech">
                       <div>
-                        <span className="text-[#777777] block text-[10px] uppercase">Service Type:</span>
+                        <span className="text-[#7C8594] block text-[10px] uppercase">Service Type:</span>
                         <strong className="text-white text-sm">{booking.service_type}</strong>
                       </div>
                       <div>
-                        <span className="text-[#777777] block text-[10px] uppercase">Mobile Bay Unit:</span>
-                        <strong className="text-[#A3E635] text-sm">{booking.bay_unit}</strong>
+                        <span className="text-[#7C8594] block text-[10px] uppercase">Mobile Bay Unit:</span>
+                        <strong className="text-[#E5B85B] text-sm">{booking.bay_unit}</strong>
                       </div>
                       <div>
-                        <span className="text-[#777777] block text-[10px] uppercase">Lead Engineer:</span>
+                        <span className="text-[#7C8594] block text-[10px] uppercase">Lead Engineer:</span>
                         <strong className="text-white text-sm">{booking.assigned_agent}</strong>
                       </div>
                       <div>
-                        <span className="text-[#777777] block text-[10px] uppercase">Payment Settlement:</span>
-                        <strong className="text-[#A3E635] text-sm">Settled · UPI AutoPay</strong>
+                        <span className="text-[#7C8594] block text-[10px] uppercase">Payment Status:</span>
+                        <strong className="text-[#E5B85B] text-sm">
+                          {booking.payment_status} · Cash on Delivery
+                        </strong>
                       </div>
                     </div>
                   <div>
-                    <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#A3E635] block mb-1">
+                    <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#E5B85B] block mb-1">
                       MOBILE WORKSHOP FIELD ENGINEER JOB REPORT
                     </span>
-                    <p className="text-xs sm:text-sm text-[#CCCCCC] bg-[#0A0A0A] p-4 border border-[#222222] font-mono-tech leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#D1D6E0] bg-[#0B0C0E] p-4 border border-[#22262E] font-mono-tech leading-relaxed">
                       {booking.issue_note || '50-point mobile vehicle diagnostic audit completed.'}
                     </p>
                   </div>
 
                   {/* Itemized Line Items Table */}
-                  <div className="border border-[#222222] bg-[#0C0C0C]">
-                    <div className="px-4 py-2.5 bg-[#141414] border-b border-[#222222] flex items-center justify-between text-[11px] font-mono-tech text-[#888888] uppercase">
+                  <div className="border border-[#22262E] bg-[#101216]">
+                    <div className="px-4 py-2.5 bg-[#181B21] border-b border-[#22262E] flex items-center justify-between text-[11px] font-mono-tech text-[#8E96A4] uppercase">
                       <span>Itemized Cost & Parts Breakdown</span>
                       <span>
                         Parts: {formatINR(partsTotal)} · Labor: {formatINR(serviceTotal)}
                       </span>
                     </div>
 
-                    <div className="divide-y divide-[#1A1A1A]">
+                    <div className="divide-y divide-[#1E222A]">
                       {booking.cost_items.map((item, idx) => (
                         <div
                           key={`${item.id || 'hist-ci'}-${idx}`}
-                          className="px-4 py-3 flex items-center justify-between text-xs hover:bg-[#121212] transition-colors"
+                          className="px-4 py-3 flex items-center justify-between text-xs hover:bg-[#14161A] transition-colors"
                         >
                           <div className="flex items-center gap-2.5">
                             <span
@@ -625,7 +626,7 @@ export function ServiceHistory({
                   {/* Photo Evidence Thumbnails */}
                   {booking.photos && booking.photos.length > 0 && (
                     <div>
-                      <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#FF7A00] block mb-2">
+                      <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#F5A623] block mb-2">
                         COMPLETED WORK PHOTO EVIDENCE ({booking.photos.length})
                       </span>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -633,18 +634,18 @@ export function ServiceHistory({
                           <div
                             key={photo.id}
                             onClick={() => setSelectedPhoto(photo)}
-                            className="group relative border border-[#262626] bg-[#0A0A0A] overflow-hidden cursor-pointer hover:border-[#FF7A00] transition-colors"
+                            className="group relative border border-[#262B34] bg-[#0B0C0E] overflow-hidden cursor-pointer hover:border-[#F5A623] transition-colors"
                           >
                             <img
                               src={photo.url}
                               alt={photo.title}
                               className="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-200"
                             />
-                            <div className="p-2 bg-[#0A0A0A]/90 border-t border-[#222222]">
+                            <div className="p-2 bg-[#0B0C0E]/90 border-t border-[#22262E]">
                               <span className="block text-[10px] font-mono-tech text-white truncate">
                                 {photo.title}
                               </span>
-                              <span className="text-[9px] font-mono-tech text-[#A3E635]">
+                              <span className="text-[9px] font-mono-tech text-[#E5B85B]">
                                 {photo.tag}
                               </span>
                             </div>
@@ -655,35 +656,35 @@ export function ServiceHistory({
                   )}
 
                   {/* Warranty & Guarantee Strip */}
-                  <div className="p-3 bg-[#131A0F] border border-[#2D3E1A] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 text-[#A3E635]">
+                  <div className="p-3 bg-[#131A0F] border border-[#47391E] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 text-[#E5B85B]">
                       <ShieldCheck size={16} className="shrink-0" />
                       <span>
-                        <strong className="font-semibold text-white">Mechapro Nationwide Warranty:</strong>{' '}
+                        <strong className="font-semibold text-white">Mechamo Nationwide Warranty:</strong>{' '}
                         12 Months or 10,000 km active warranty on OEM parts installed during this visit.
                       </span>
                     </div>
-                    <span className="font-mono-tech text-[10px] text-[#A0A0A0] shrink-0">
+                    <span className="font-mono-tech text-[10px] text-[#A6AEBA] shrink-0">
                       CERT: #WRN-{booking.id.replace('MC-', '').replace('MP-', '')}
                     </span>
                   </div>
 
                   {/* Action Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#222222]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#22262E]">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setInvoiceModalBooking(booking)}
-                        className="px-3.5 py-2 border border-[#3A3A3A] hover:border-[#FF7A00] bg-[#141414] hover:bg-[#1F180A] text-white text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
+                        className="px-3.5 py-2 border border-[#3F4756] hover:border-[#F5A623] bg-[#181B21] hover:bg-[#1F180A] text-white text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
                       >
-                        <FileText size={13} className="text-[#FF7A00]" />
+                        <FileText size={13} className="text-[#F5A623]" />
                         <span>View Tax Invoice</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleDownloadInvoice(booking)}
-                        className="px-3.5 py-2 border border-[#3A3A3A] hover:border-white bg-[#141414] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer text-[#BBBBBB] hover:text-white"
+                        className="px-3.5 py-2 border border-[#3F4756] hover:border-white bg-[#181B21] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer text-[#C5CBD6] hover:text-white"
                       >
                         <Download size={13} />
                         <span>Download PDF</span>
@@ -699,7 +700,7 @@ export function ServiceHistory({
                           `Rebooking previous ${booking.service_type} performed under ${booking.id}.`
                         )
                       }
-                      className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-4 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <RefreshCw size={13} />
                       <span>Book Same Service Again</span>
@@ -716,24 +717,24 @@ export function ServiceHistory({
       {/* MODAL 1: DIGITAL JOB SHEET / TAX INVOICE */}
       {invoiceModalBooking && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-2xl bg-[#0D0D0D] border border-[#333333] p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto shadow-2xl">
+          <div className="relative w-full max-w-2xl bg-[#101216] border border-[#363D4A] p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto shadow-2xl">
             {/* Header */}
-            <div className="flex items-start justify-between pb-5 border-b border-[#262626]">
+            <div className="flex items-start justify-between pb-5 border-b border-[#262B34]">
               <div>
-                <span className="font-display text-2xl font-bold uppercase tracking-wider bg-gradient-to-r from-[#FF7A00] to-[#A3E635] bg-clip-text text-transparent">
+                <span className="font-display text-2xl font-bold uppercase tracking-wider bg-gradient-to-r from-[#F5A623] to-[#E5B85B] bg-clip-text text-transparent">
                   MECHAMO MOBILE OPERATIONS
                 </span>
-                <span className="block font-mono-tech text-[10px] text-[#777777] mt-0.5">
+                <span className="block font-mono-tech text-[10px] text-[#7C8594] mt-0.5">
                   OFFICIAL DIGITAL TAX INVOICE & JOB DISPATCH RECORD
                 </span>
                 <span className="block font-mono-tech text-[10px] text-[#555555]">
-                  GSTIN: 29AABCM1948Q1Z4 · REG: KA-BLR-MOB-04
+                  GSTIN: 36AABCM1948Q1Z4 · REG: TS-HYD-MOB-04
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setInvoiceModalBooking(null)}
-                className="p-1 text-[#888888] hover:text-white cursor-pointer"
+                className="p-1 text-[#8E96A4] hover:text-white cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -742,47 +743,49 @@ export function ServiceHistory({
             {/* Bill Details */}
             <div className="grid grid-cols-2 gap-4 text-xs font-mono-tech">
               <div className="space-y-1">
-                <span className="text-[#777777] block text-[10px]">BILLED TO CUSTOMER:</span>
+                <span className="text-[#7C8594] block text-[10px]">BILLED TO CUSTOMER:</span>
                 <strong className="text-white block text-sm">{invoiceModalBooking.customer_name}</strong>
-                <p className="text-[#999999] leading-tight">{invoiceModalBooking.address}</p>
-                <p className="text-[#999999]">{invoiceModalBooking.phone}</p>
+                <p className="text-[#A1A7B3] leading-tight">{invoiceModalBooking.address}</p>
+                <p className="text-[#A1A7B3]">{invoiceModalBooking.phone}</p>
               </div>
 
               <div className="space-y-1 text-right">
-                <span className="text-[#777777] block text-[10px]">INVOICE NUMBER:</span>
-                <strong className="text-[#FF7A00] block text-sm">
+                <span className="text-[#7C8594] block text-[10px]">INVOICE NUMBER:</span>
+                <strong className="text-[#F5A623] block text-sm">
                   INV-{invoiceModalBooking.id.replace('MC-', '')}
                 </strong>
-                <p className="text-[#999999]">Date: {invoiceModalBooking.preferred_date}</p>
-                <p className="text-[#A3E635]">Status: Settled in full (UPI)</p>
+                <p className="text-[#A1A7B3]">Date: {invoiceModalBooking.preferred_date}</p>
+                <p className="text-[#E5B85B]">
+                  Payment: {invoiceModalBooking.payment_status} (Cash on Delivery)
+                </p>
               </div>
             </div>
 
             {/* Vehicle & Mobile Bay Info */}
-            <div className="p-3 bg-[#141414] border border-[#262626] flex flex-wrap items-center justify-between gap-3 text-xs font-mono-tech">
+            <div className="p-3 bg-[#181B21] border border-[#262B34] flex flex-wrap items-center justify-between gap-3 text-xs font-mono-tech">
               <div>
-                <span className="text-[#777777] text-[10px] block">VEHICLE LOGGED:</span>
+                <span className="text-[#7C8594] text-[10px] block">VEHICLE LOGGED:</span>
                 <strong className="text-white">{invoiceModalBooking.vehicle}</strong>
               </div>
               <div className="text-right">
-                <span className="text-[#777777] text-[10px] block">DISPATCH UNIT:</span>
-                <span className="text-[#A3E635]">{invoiceModalBooking.bay_unit}</span>
+                <span className="text-[#7C8594] text-[10px] block">DISPATCH UNIT:</span>
+                <span className="text-[#E5B85B]">{invoiceModalBooking.bay_unit}</span>
               </div>
             </div>
 
             {/* Line Items Table */}
-            <div className="border border-[#262626] bg-[#0A0A0A]">
+            <div className="border border-[#262B34] bg-[#0B0C0E]">
               <table className="w-full text-left text-xs font-mono-tech">
-                <thead className="bg-[#141414] border-b border-[#262626] text-[#888888] text-[10px] uppercase">
+                <thead className="bg-[#181B21] border-b border-[#262B34] text-[#8E96A4] text-[10px] uppercase">
                   <tr>
                     <th className="p-3">Item Description</th>
                     <th className="p-3">Type</th>
                     <th className="p-3 text-right">Amount (INR)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F1F1F]">
+                <tbody className="divide-y divide-[#22262E]">
                   {invoiceModalBooking.cost_items.map((item, idx) => (
-                    <tr key={`${item.id || 'inv-ci'}-${idx}`} className="hover:bg-[#111111]">
+                    <tr key={`${item.id || 'inv-ci'}-${idx}`} className="hover:bg-[#14161A]">
                       <td className="p-3 text-white">{item.label}</td>
                       <td className="p-3">
                         <span
@@ -803,8 +806,8 @@ export function ServiceHistory({
                 </tbody>
               </table>
 
-              <div className="p-4 bg-[#141414] border-t border-[#262626] space-y-1.5 text-xs font-mono-tech">
-                <div className="flex justify-between text-[#888888]">
+              <div className="p-4 bg-[#181B21] border-t border-[#262B34] space-y-1.5 text-xs font-mono-tech">
+                <div className="flex justify-between text-[#8E96A4]">
                   <span>Subtotal:</span>
                   <span>
                     {formatINR(
@@ -812,13 +815,17 @@ export function ServiceHistory({
                     )}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#888888]">
+                <div className="flex justify-between text-[#8E96A4]">
                   <span>GST (18% inclusive):</span>
                   <span>Included</span>
                 </div>
-                <div className="flex justify-between text-base font-bold text-white pt-2 border-t border-[#2A2A2A]">
-                  <span className="text-[#FF7A00]">Total Paid:</span>
-                  <span className="text-[#A3E635]">
+                <div className="flex justify-between text-base font-bold text-white pt-2 border-t border-[#2C313C]">
+                  <span className="text-[#F5A623]">
+                    {invoiceModalBooking.payment_status === 'Paid'
+                      ? 'Total Paid:'
+                      : 'Total Payable (COD):'}
+                  </span>
+                  <span className="text-[#E5B85B]">
                     {formatINR(
                       invoiceModalBooking.cost_items.reduce((sum, i) => sum + Number(i.amount), 0)
                     )}
@@ -828,8 +835,8 @@ export function ServiceHistory({
             </div>
 
             {/* Footer with Warranty Seal & Print Button */}
-            <div className="pt-4 border-t border-[#262626] flex flex-wrap items-center justify-between gap-4">
-              <div className="text-[10px] text-[#777777] font-mono-tech leading-relaxed max-w-sm">
+            <div className="pt-4 border-t border-[#262B34] flex flex-wrap items-center justify-between gap-4">
+              <div className="text-[10px] text-[#7C8594] font-mono-tech leading-relaxed max-w-sm">
                 * Parts backed by 12 Months / 15,000 km replacement guarantee. Retain this invoice
                 for claim verification.
               </div>
@@ -838,7 +845,7 @@ export function ServiceHistory({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-4 py-2 border border-[#444444] hover:border-white text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-4 py-2 border border-[#4A5263] hover:border-white text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Printer size={13} />
                   <span>Print / Save PDF</span>
@@ -846,7 +853,7 @@ export function ServiceHistory({
                 <button
                   type="button"
                   onClick={() => setInvoiceModalBooking(null)}
-                  className="px-4 py-2 bg-[#FF7A00] text-black text-xs font-bold uppercase tracking-wider hover:bg-[#E66E00] cursor-pointer"
+                  className="px-4 py-2 bg-[#F5A623] text-black text-xs font-bold uppercase tracking-wider hover:bg-[#E09619] cursor-pointer"
                 >
                   Done
                 </button>
@@ -859,13 +866,13 @@ export function ServiceHistory({
       {/* MODAL 2: PHOTO LIGHTBOX */}
       {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="relative max-w-2xl w-full bg-[#111111] border border-[#333333] p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-[#262626] pb-2">
+          <div className="relative max-w-2xl w-full bg-[#14161A] border border-[#363D4A] p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-[#262B34] pb-2">
               <strong className="text-sm font-semibold text-white">{selectedPhoto.title}</strong>
               <button
                 type="button"
                 onClick={() => setSelectedPhoto(null)}
-                className="text-[#888888] hover:text-white p-1 cursor-pointer"
+                className="text-[#8E96A4] hover:text-white p-1 cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -875,7 +882,7 @@ export function ServiceHistory({
               alt={selectedPhoto.title}
               className="w-full max-h-[60vh] object-contain bg-black"
             />
-            <p className="text-xs text-[#AAAAAA] font-mono-tech">{selectedPhoto.caption}</p>
+            <p className="text-xs text-[#B0B7C3] font-mono-tech">{selectedPhoto.caption}</p>
           </div>
         </div>
       )}

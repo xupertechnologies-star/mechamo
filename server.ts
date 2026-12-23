@@ -3,7 +3,11 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type, type GenerateContentResponse } from '@google/genai';
-import { registerWorkforceRoutes } from './server/workforceStore.ts';
+import {
+  registerWorkforceRoutes,
+  requireFirebaseAuth,
+  type FirebaseAuthedRequest,
+} from './server/workforceStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,12 +65,71 @@ async function startServer() {
   registerWorkforceRoutes(app);
 
   const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-  const MAX_BASE64_LENGTH = 12 * 1024 * 1024;
+  const MAX_BASE64_LENGTH = 8 * 1024 * 1024;
+
+  // Per-UID sliding-window rate limiter for AI endpoints (burst + daily cap)
+  class UsageRateLimiter {
+    private buckets = new Map<string, number[]>();
+    private readonly burstLimit: number;
+    private readonly burstWindowMs: number;
+    private readonly dailyLimit: number;
+
+    constructor(burstLimit: number, burstWindowMs: number, dailyLimit: number) {
+      this.burstLimit = burstLimit;
+      this.burstWindowMs = burstWindowMs;
+      this.dailyLimit = dailyLimit;
+    }
+
+    consume(uid: string): { allowed: boolean; retryAfterSec: number; reason?: string } {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const existing = (this.buckets.get(uid) || []).filter((ts) => now - ts < dayMs);
+
+      if (existing.length >= this.dailyLimit) {
+        const retryAfterSec = Math.max(1, Math.ceil((existing[0] + dayMs - now) / 1000));
+        this.buckets.set(uid, existing);
+        return {
+          allowed: false,
+          retryAfterSec,
+          reason: `Daily usage limit reached (${this.dailyLimit} per 24 hours). Please try again later.`,
+        };
+      }
+
+      const burstEntries = existing.filter((ts) => now - ts < this.burstWindowMs);
+      if (burstEntries.length >= this.burstLimit) {
+        const retryAfterSec = Math.max(1, Math.ceil((burstEntries[0] + this.burstWindowMs - now) / 1000));
+        this.buckets.set(uid, existing);
+        return {
+          allowed: false,
+          retryAfterSec,
+          reason: `Too many requests in a short period. Please wait ${retryAfterSec} seconds before trying again.`,
+        };
+      }
+
+      existing.push(now);
+      this.buckets.set(uid, existing);
+      return { allowed: true, retryAfterSec: 0 };
+    }
+  }
+
+  const rcScanLimiter = new UsageRateLimiter(5, 15 * 60 * 1000, 15);
+  const aiChatLimiter = new UsageRateLimiter(10, 10 * 60 * 1000, 30);
 
   // =========================================================================
   // API: SCAN VEHICLE REGISTRATION CARD (RC) FRONT & BACK USING GEMINI VISION
   // =========================================================================
-  app.post('/api/scan-registration-card', async (req, res) => {
+  app.post('/api/scan-registration-card', requireFirebaseAuth, async (req: FirebaseAuthedRequest, res) => {
+    const uid = req.firebaseUser!.uid;
+    const limitCheck = rcScanLimiter.consume(uid);
+    if (!limitCheck.allowed) {
+      res.setHeader('Retry-After', String(limitCheck.retryAfterSec));
+      res.status(429).json({
+        error: limitCheck.reason || 'RC scan limit reached. Please try again later.',
+        retryAfterSec: limitCheck.retryAfterSec,
+      });
+      return;
+    }
+
     try {
       const {
         frontImageBase64,
@@ -304,9 +367,20 @@ async function startServer() {
   });
 
   // =========================================================================
-  // API: MULTI-TURN STREAMING MECHAPRO ASSISTANT CHATBOT (GEMINI)
+  // API: MULTI-TURN STREAMING MECHAMO ASSISTANT CHATBOT (GEMINI)
   // =========================================================================
-  app.post('/api/chat', async (req, res) => {
+  app.post('/api/chat', requireFirebaseAuth, async (req: FirebaseAuthedRequest, res) => {
+    const uid = req.firebaseUser!.uid;
+    const limitCheck = aiChatLimiter.consume(uid);
+    if (!limitCheck.allowed) {
+      res.setHeader('Retry-After', String(limitCheck.retryAfterSec));
+      res.status(429).json({
+        error: limitCheck.reason || 'AI chat limit reached. Please try again later.',
+        retryAfterSec: limitCheck.retryAfterSec,
+      });
+      return;
+    }
+
     try {
       const body = req.body as {
         message?: unknown;
@@ -326,15 +400,15 @@ async function startServer() {
       }
 
       const trimmedMessage = body.message.trim();
-      if (trimmedMessage.length > 4000) {
-        res.status(400).json({ error: 'Message is too long. Please keep messages under 4,000 characters.' });
+      if (trimmedMessage.length > 2000) {
+        res.status(400).json({ error: 'Message is too long. Please keep messages under 2,000 characters.' });
         return;
       }
 
-      // Validate and sanitize conversation history (max 30 recent turns)
+      // Validate and sanitize conversation history (max 20 recent turns)
       const sanitizedHistory: { role: 'user' | 'model'; parts: { text: string }[] }[] = [];
       if (Array.isArray(body.history)) {
-        const recent = body.history.slice(-30);
+        const recent = body.history.slice(-20);
         for (const item of recent) {
           if (
             item &&
@@ -371,7 +445,7 @@ async function startServer() {
           : 'Guest Visitor';
 
       const systemInstruction = [
-        'You are the Mechapro Assistant, an expert automotive service advisor, vehicle diagnostics guide, and Mechapro platform operations assistant.',
+        'You are the Mechamo Assistant, an expert automotive service advisor, vehicle diagnostics guide, and Mechamo platform operations assistant.',
         'Current user session context:',
         `- Active workspace: ${appMode}`,
         `- Current view: ${activeTab}`,
@@ -379,14 +453,14 @@ async function startServer() {
         `- User sign-in status: ${signedInRole}`,
         '',
         'What you help with:',
-        '1. Vehicle Troubleshooting & Diagnostics (2-Wheelers & 4-Wheelers): Ask clarifying questions when helpful, identify likely causes (brakes, battery, engine warning lights, overheating, AC, chain/clutch, suspension, tires), clearly flag safety-critical symptoms where the user should stop driving immediately, and recommend the right Mechapro doorstep service package (Regular service, Repair, Repair & service, Inspection only, or Wash & wipe).',
-        '2. Mechapro Booking & RC Scanner Workflow: Guide customers through the 4-step doorstep booking wizard (Step 1: Vehicle & Model with Front + Back Registration Card photo auto-fill, Step 2: Service Scope & Symptoms, Step 3: Service Address & Contact, Step 4: Schedule & Transparent Upfront Pricing), Live Operations Tracker, Genuine OEM Spare Parts Store, and 12-month / 10,000 km warranty.',
-        '3. Field Operations, Data Uploads, Authentication & Booking Management: Explain clearly how Mechapro manages operations — Firebase Authentication handles customer and staff sign-in, Cloud Firestore stores bookings and role-protected operational records, the Owner/Super-Admin and authorized Field Agents manage bookings, status updates, inspection checklists, itemized estimates, vehicle catalog updates, and spare parts inventory inside the Field Ops Console.',
+        '1. Vehicle Troubleshooting & Diagnostics (2-Wheelers & 4-Wheelers): Ask clarifying questions when helpful, identify likely causes (brakes, battery, engine warning lights, overheating, AC, chain/clutch, suspension, tires), clearly flag safety-critical symptoms where the user should stop driving immediately, and recommend the right Mechamo doorstep service package (Regular service, Repair, Repair & service, Inspection only, or Wash & wipe).',
+        '2. Mechamo Booking & RC Scanner Workflow: Guide customers through the 4-step doorstep booking wizard (Step 1: Vehicle & Model with Front + Back Registration Card photo auto-fill, Step 2: Service Scope & Symptoms, Step 3: Service Address & Contact, Step 4: Schedule & Transparent Upfront Pricing), Live Operations Tracker, Genuine OEM Spare Parts Store, and 12-month / 10,000 km warranty.',
+        '3. Field Operations, Data Uploads, Authentication & Booking Management: Explain clearly how Mechamo manages operations — Firebase Authentication handles customer and staff sign-in, Cloud Firestore stores bookings and role-protected operational records, the Owner/Super-Admin and authorized Field Agents manage bookings, status updates, inspection checklists, itemized estimates, vehicle catalog updates, and spare parts inventory inside the Field Ops Console.',
         '',
         'Communication guidelines:',
         '- Keep responses practical, clear, and concise (short paragraphs or crisp bullet points).',
-        '- Never fabricate booking IDs, confirmed prices outside stated estimates, or claim to have modified database records directly (instead tell the user which tab or button in Mechapro performs that action).',
-        '- Stay strictly within automotive care, troubleshooting, and Mechapro operations.',
+        '- Never fabricate booking IDs, confirmed prices outside stated estimates, or claim to have modified database records directly (instead tell the user which tab or button in Mechamo performs that action).',
+        '- Stay strictly within automotive care, troubleshooting, and Mechamo operations.',
       ].join('\n');
 
       const ai = getGeminiClient();
@@ -428,7 +502,7 @@ async function startServer() {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Unable to generate a response right now.';
-      console.error('[Mechapro Chat API Error]:', err);
+      console.error('[Mechamo Chat API Error]:', err);
 
       if (res.headersSent) {
         res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
@@ -533,7 +607,7 @@ export class ErrorOverlay extends HTMLElement {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Mechapro server running on http://0.0.0.0:${PORT}`);
+    console.log(`Mechamo server running on http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -24,11 +24,23 @@ import {
 } from 'lucide-react';
 import {
   AgentProfile,
-  DEFAULT_AGENT,
   formatINR,
   PartDeliveryOrder,
-  PartDeliveryStatus,
 } from '../data/seedData';
+
+const FALLBACK_DISPATCH_AGENT: AgentProfile = {
+  id: '',
+  staffId: 'DISPATCH',
+  name: 'Dispatch Lead',
+  role: 'Delivery Coordinator',
+  bay_unit: 'Hyderabad Central Hub',
+  assigned_hub: 'Hyderabad Central Hub',
+  phone: '',
+  email: '',
+  avatarUrl: '',
+  certifications: [],
+  status: 'On Duty',
+};
 
 interface AgentDeliveryTrackerProps {
   orders: PartDeliveryOrder[];
@@ -38,11 +50,11 @@ interface AgentDeliveryTrackerProps {
 
 export function AgentDeliveryTracker({
   orders,
-  currentAgent = DEFAULT_AGENT,
+  currentAgent = FALLBACK_DISPATCH_AGENT,
   onUpdateOrder,
 }: AgentDeliveryTrackerProps) {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [assignedOnly, setAssignedOnly] = useState<boolean>(true);
+  const [assignedOnly, setAssignedOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedOrderId, setSelectedOrderId] = useState<string>(() => orders[0]?.id || '');
 
@@ -118,9 +130,8 @@ export function AgentDeliveryTracker({
       onUpdateOrder(order.id, {
         status: 'Delivered',
         currentStepIndex: 3,
-        paymentStatus: 'Paid',
         estimatedDelivery: 'Delivered on time',
-        deliveryNotes: `Successfully delivered to ${order.customer_name} by ${currentAgent.name}. Official OEM warranty card activated.`,
+        deliveryNotes: `Delivered to ${order.customer_name} by ${currentAgent.name}. Cash on Delivery payment verification pending.`,
       });
     }
   };
@@ -143,32 +154,32 @@ export function AgentDeliveryTracker({
       {/* 1. TOP DISPATCH METRICS STRIP                                  */}
       {/* ============================================================== */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono-tech">
-        <div className="p-4 bg-[#111111] border border-[#222222]">
-          <span className="text-[10px] text-[#888888] uppercase block">Total Part Orders</span>
+        <div className="p-4 bg-[#14161A] border border-[#22262E]">
+          <span className="text-[10px] text-[#8E96A4] uppercase block">Total Part Orders</span>
           <strong className="text-xl sm:text-2xl text-white font-bold block mt-1">{totalCount}</strong>
-          <span className="text-[10px] text-[#A3E635]">Live Parts Queue</span>
+          <span className="text-[10px] text-[#E5B85B]">Live Parts Queue</span>
         </div>
-        <div className="p-4 bg-[#191309] border border-[#44260F]">
-          <span className="text-[10px] text-[#FF7A00] uppercase block">Out for Delivery</span>
-          <strong className="text-xl sm:text-2xl text-[#FF7A00] font-bold block mt-1">{outForDeliveryCount}</strong>
-          <span className="text-[10px] text-[#BBBBBB]">Active on road</span>
+        <div className="p-4 bg-[#191309] border border-[#4A3716]">
+          <span className="text-[10px] text-[#F5A623] uppercase block">Out for Delivery</span>
+          <strong className="text-xl sm:text-2xl text-[#F5A623] font-bold block mt-1">{outForDeliveryCount}</strong>
+          <span className="text-[10px] text-[#C5CBD6]">Active on road</span>
         </div>
-        <div className="p-4 bg-[#141414] border border-[#2B2B2B]">
-          <span className="text-[10px] text-[#A3E635] uppercase block">QC & Packing</span>
+        <div className="p-4 bg-[#181B21] border border-[#2D323D]">
+          <span className="text-[10px] text-[#E5B85B] uppercase block">QC & Packing</span>
           <strong className="text-xl sm:text-2xl text-white font-bold block mt-1">{qcPackingCount}</strong>
-          <span className="text-[10px] text-[#888888]">Hub staging</span>
+          <span className="text-[10px] text-[#8E96A4]">Hub staging</span>
         </div>
-        <div className="p-4 bg-[#121B0A] border border-[#273B17]">
-          <span className="text-[10px] text-[#A3E635] uppercase block">Delivered & Verified</span>
-          <strong className="text-xl sm:text-2xl text-[#A3E635] font-bold block mt-1">{deliveredCount}</strong>
-          <span className="text-[10px] text-[#888888]">100% On Time</span>
+        <div className="p-4 bg-[#1A1710] border border-[#47391E]">
+          <span className="text-[10px] text-[#E5B85B] uppercase block">Delivered & Verified</span>
+          <strong className="text-xl sm:text-2xl text-[#E5B85B] font-bold block mt-1">{deliveredCount}</strong>
+          <span className="text-[10px] text-[#8E96A4]">100% On Time</span>
         </div>
       </div>
 
       {/* ============================================================== */}
       {/* 2. FILTER & SEARCH BAR                                         */}
       {/* ============================================================== */}
-      <div className="p-4 bg-[#111111] border border-[#242424] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+      <div className="p-4 bg-[#14161A] border border-[#252932] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Buttons */}
           {(['ALL', 'Order Placed', 'QC & Packing', 'Out for Delivery', 'Delivered'] as const).map((st) => (
@@ -178,8 +189,8 @@ export function AgentDeliveryTracker({
               onClick={() => setStatusFilter(st)}
               className={`px-3 py-1.5 font-mono-tech border transition-colors cursor-pointer min-h-[34px] ${
                 statusFilter === st
-                  ? 'bg-[#FF7A00] text-black font-bold border-[#FF7A00]'
-                  : 'bg-[#181818] border-[#303030] text-[#AAAAAA] hover:text-white'
+                  ? 'bg-[#F5A623] text-black font-bold border-[#F5A623]'
+                  : 'bg-[#1B1F26] border-[#333946] text-[#B0B7C3] hover:text-white'
               }`}
             >
               {st}
@@ -194,8 +205,8 @@ export function AgentDeliveryTracker({
             onClick={() => setAssignedOnly(!assignedOnly)}
             className={`px-3 py-1.5 font-mono-tech border cursor-pointer transition-colors flex items-center gap-1.5 min-h-[34px] ${
               assignedOnly
-                ? 'bg-[#1F2913] border-[#3A521E] text-[#A3E635] font-semibold'
-                : 'bg-[#161616] border-[#303030] text-[#888888] hover:text-white'
+                ? 'bg-[#1F2913] border-[#3A521E] text-[#E5B85B] font-semibold'
+                : 'bg-[#1A1D23] border-[#333946] text-[#8E96A4] hover:text-white'
             }`}
           >
             <User size={13} />
@@ -209,14 +220,14 @@ export function AgentDeliveryTracker({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by ID, customer, address..."
-              className="bg-[#181818] border border-[#303030] focus:border-[#FF7A00] text-white px-3 py-1.5 pl-8 text-xs outline-none w-48 sm:w-64"
+              className="bg-[#1B1F26] border border-[#333946] focus:border-[#F5A623] text-white px-3 py-1.5 pl-8 text-xs outline-none w-48 sm:w-64"
             />
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#666666]" />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#777777] hover:text-white"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7C8594] hover:text-white"
               >
                 <X size={12} />
               </button>
@@ -229,10 +240,10 @@ export function AgentDeliveryTracker({
       {/* 3. DISPATCH DELIVERY QUEUE & DETAIL SPLIT VIEW                 */}
       {/* ============================================================== */}
       {filteredOrders.length === 0 ? (
-        <div className="p-12 text-center border border-[#242424] bg-[#111111] space-y-3">
+        <div className="p-12 text-center border border-[#252932] bg-[#14161A] space-y-3">
           <Truck size={32} className="mx-auto text-[#555555]" />
           <h3 className="font-display text-lg font-bold uppercase text-white">No Matching Deliveries Found</h3>
-          <p className="text-xs text-[#888888] max-w-sm mx-auto">
+          <p className="text-xs text-[#8E96A4] max-w-sm mx-auto">
             {assignedOnly
               ? `No deliveries currently assigned to ${currentAgent.name} under filter "${statusFilter}". Try switching to "All Bay Units".`
               : 'No orders match the current status or search filter.'}
@@ -241,7 +252,7 @@ export function AgentDeliveryTracker({
             <button
               type="button"
               onClick={() => setAssignedOnly(false)}
-              className="px-4 py-2 bg-[#1E1E1E] border border-[#333333] hover:border-[#FF7A00] text-white text-xs font-mono-tech cursor-pointer"
+              className="px-4 py-2 bg-[#21252E] border border-[#363D4A] hover:border-[#F5A623] text-white text-xs font-mono-tech cursor-pointer"
             >
               Show All Hub Deliveries
             </button>
@@ -251,7 +262,7 @@ export function AgentDeliveryTracker({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Order Cards List */}
           <div className="lg:col-span-5 space-y-3">
-            <span className="text-[10px] font-mono-tech text-[#888888] uppercase tracking-wider block">
+            <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase tracking-wider block">
               Showing {filteredOrders.length} Dispatch Orders
             </span>
 
@@ -265,22 +276,22 @@ export function AgentDeliveryTracker({
                     onClick={() => setSelectedOrderId(ord.id)}
                     className={`p-4 border transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#FF7A00] bg-[#1A1208] shadow-md'
-                        : 'border-[#262626] bg-[#111111] hover:border-[#383838]'
+                        ? 'border-[#F5A623] bg-[#1A1208] shadow-md'
+                        : 'border-[#262B34] bg-[#14161A] hover:border-[#3C4352]'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-mono-tech">
                       <div className="flex items-center gap-1.5">
-                        <Package size={13} className="text-[#FF7A00]" />
+                        <Package size={13} className="text-[#F5A623]" />
                         <strong className="text-white">{ord.id}</strong>
                       </div>
                       <span
                         className={`px-2 py-0.5 text-[10px] uppercase font-bold border ${
                           isDelivered
-                            ? 'bg-[#121B0A] text-[#A3E635] border-[#273B17]'
+                            ? 'bg-[#1A1710] text-[#E5B85B] border-[#47391E]'
                             : ord.status === 'Out for Delivery'
-                            ? 'bg-[#24160A] text-[#FF7A00] border-[#FF7A00]/50'
-                            : 'bg-[#181818] text-[#CCCCCC] border-[#333333]'
+                            ? 'bg-[#1F190E] text-[#F5A623] border-[#F5A623]/50'
+                            : 'bg-[#1B1F26] text-[#D1D6E0] border-[#363D4A]'
                         }`}
                       >
                         {ord.status}
@@ -289,14 +300,14 @@ export function AgentDeliveryTracker({
 
                     <div className="mt-2 text-xs">
                       <strong className="text-white block">{ord.customer_name}</strong>
-                      <p className="text-[#888888] line-clamp-1 text-[11px] mt-0.5 font-mono-tech">
+                      <p className="text-[#8E96A4] line-clamp-1 text-[11px] mt-0.5 font-mono-tech">
                         📍 {ord.delivery_address}
                       </p>
                     </div>
 
-                    <div className="mt-2.5 pt-2 border-t border-[#1C1C1C] flex items-center justify-between text-[11px] font-mono-tech text-[#777777]">
+                    <div className="mt-2.5 pt-2 border-t border-[#20242D] flex items-center justify-between text-[11px] font-mono-tech text-[#7C8594]">
                       <span>{ord.items.length} Parts SKU</span>
-                      <span className="text-[#A3E635]">{ord.bay_unit}</span>
+                      <span className="text-[#E5B85B]">{ord.bay_unit}</span>
                       <strong className="text-white">{formatINR(ord.totalAmount)}</strong>
                     </div>
                   </div>
@@ -307,44 +318,44 @@ export function AgentDeliveryTracker({
 
           {/* Active Order Detail & Technician Controls */}
           {activeOrder && (
-            <div className="lg:col-span-7 border border-[#262626] bg-[#111111] p-6 sm:p-8 space-y-6">
+            <div className="lg:col-span-7 border border-[#262B34] bg-[#14161A] p-6 sm:p-8 space-y-6">
               {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#202020] pb-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#222730] pb-5">
                 <div>
-                  <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#A3E635] uppercase font-bold">
+                  <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#E5B85B] uppercase font-bold">
                     <Truck size={13} />
                     <span>DELIVERY JOB SHEET · {activeOrder.trackingNumber}</span>
                   </div>
                   <h2 className="font-display text-2xl font-bold text-white uppercase mt-1">
                     {activeOrder.id}
                   </h2>
-                  <p className="text-xs text-[#888888] font-mono-tech">
+                  <p className="text-xs text-[#8E96A4] font-mono-tech">
                     Order Date: {activeOrder.orderDate} · Payment: {activeOrder.paymentStatus} ({activeOrder.paymentMethod})
                   </p>
                 </div>
 
                 <div className="text-left sm:text-right">
-                  <span className="text-[10px] font-mono-tech text-[#888888] uppercase block">
+                  <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase block">
                     Current Milestone
                   </span>
-                  <span className="px-2.5 py-1 text-xs font-mono-tech font-bold uppercase border bg-[#1E140B] text-[#FF7A00] border-[#44260F] inline-block mt-1">
+                  <span className="px-2.5 py-1 text-xs font-mono-tech font-bold uppercase border bg-[#1E140B] text-[#F5A623] border-[#4A3716] inline-block mt-1">
                     {activeOrder.status}
                   </span>
                 </div>
               </div>
 
               {/* Status Advancement Action Bar */}
-              <div className="p-4 bg-[#141414] border border-[#222222] space-y-3">
-                <span className="text-[10px] font-mono-tech text-[#888888] uppercase block">
+              <div className="p-4 bg-[#181B21] border border-[#22262E] space-y-3">
+                <span className="text-[10px] font-mono-tech text-[#8E96A4] uppercase block">
                   Field Technician Action:
                 </span>
 
                 {activeOrder.status !== 'Delivered' ? (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="text-xs">
-                      <span className="text-[#AAAAAA] block">
+                      <span className="text-[#B0B7C3] block">
                         Next Milestone:{' '}
-                        <strong className="text-[#A3E635]">
+                        <strong className="text-[#E5B85B]">
                           {activeOrder.status === 'Order Placed'
                             ? 'QC & Packing'
                             : activeOrder.status === 'QC & Packing'
@@ -357,7 +368,7 @@ export function AgentDeliveryTracker({
                     <button
                       type="button"
                       onClick={() => handleAdvanceStatus(activeOrder)}
-                      className="px-5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors shadow-md flex items-center justify-center gap-2"
+                      className="px-5 py-2.5 bg-[#F5A623] hover:bg-[#E09619] text-black font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors shadow-md flex items-center justify-center gap-2"
                     >
                       <span>
                         {activeOrder.status === 'Order Placed'
@@ -370,7 +381,7 @@ export function AgentDeliveryTracker({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-[#A3E635] p-2 bg-[#121B0A] border border-[#273B17]">
+                  <div className="flex items-center gap-2 text-xs text-[#E5B85B] p-2 bg-[#1A1710] border border-[#47391E]">
                     <CheckCircle2 size={16} />
                     <span>Delivery Completed & Handover Verified. Warranty Card Active.</span>
                   </div>
@@ -378,12 +389,12 @@ export function AgentDeliveryTracker({
               </div>
 
               {/* Recipient Contact & Location */}
-              <div className="p-4 bg-[#141414] border border-[#222222] space-y-2 text-xs font-mono-tech">
+              <div className="p-4 bg-[#181B21] border border-[#22262E] space-y-2 text-xs font-mono-tech">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-[#777777] uppercase">CUSTOMER & DESTINATION</span>
+                  <span className="text-[10px] text-[#7C8594] uppercase">CUSTOMER & DESTINATION</span>
                   <a
                     href={`tel:${activeOrder.phone}`}
-                    className="px-2.5 py-1 bg-[#1F2913] border border-[#3A521E] text-[#A3E635] hover:text-white flex items-center gap-1.5 transition-colors"
+                    className="px-2.5 py-1 bg-[#1F2913] border border-[#3A521E] text-[#E5B85B] hover:text-white flex items-center gap-1.5 transition-colors"
                   >
                     <Phone size={12} />
                     <span>Call Recipient</span>
@@ -392,10 +403,10 @@ export function AgentDeliveryTracker({
 
                 <div>
                   <strong className="text-white text-sm block">{activeOrder.customer_name}</strong>
-                  <span className="text-[#AAAAAA]">{activeOrder.phone}</span>
-                  <p className="text-[#CCCCCC] mt-1">{activeOrder.delivery_address}</p>
+                  <span className="text-[#B0B7C3]">{activeOrder.phone}</span>
+                  <p className="text-[#D1D6E0] mt-1">{activeOrder.delivery_address}</p>
                   {activeOrder.vehicle_target && (
-                    <span className="text-[#FF7A00] block mt-1">
+                    <span className="text-[#F5A623] block mt-1">
                       Compatibility: {activeOrder.vehicle_target}
                     </span>
                   )}
@@ -404,8 +415,8 @@ export function AgentDeliveryTracker({
 
               {/* ETA & Handover OTP */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono-tech">
-                <div className="p-3.5 bg-[#141414] border border-[#222222]">
-                  <div className="flex items-center justify-between text-[#777777] mb-1">
+                <div className="p-3.5 bg-[#181B21] border border-[#22262E]">
+                  <div className="flex items-center justify-between text-[#7C8594] mb-1">
                     <span className="uppercase text-[10px]">Estimated Delivery Window:</span>
                     <button
                       type="button"
@@ -413,7 +424,7 @@ export function AgentDeliveryTracker({
                         setEditingEtaOrderId(activeOrder.id);
                         setEtaDraft(activeOrder.estimatedDelivery);
                       }}
-                      className="text-[#A3E635] hover:underline"
+                      className="text-[#E5B85B] hover:underline"
                     >
                       Edit
                     </button>
@@ -424,20 +435,20 @@ export function AgentDeliveryTracker({
                         type="text"
                         value={etaDraft}
                         onChange={(e) => setEtaDraft(e.target.value)}
-                        className="w-full bg-[#1A1A1A] border border-[#333333] text-white px-2 py-1 text-xs"
+                        className="w-full bg-[#1E222A] border border-[#363D4A] text-white px-2 py-1 text-xs"
                       />
                       <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => handleSaveEta(activeOrder.id)}
-                          className="px-2 py-1 bg-[#FF7A00] text-black font-bold text-[10px]"
+                          className="px-2 py-1 bg-[#F5A623] text-black font-bold text-[10px]"
                         >
                           Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingEtaOrderId(null)}
-                          className="px-2 py-1 bg-[#222222] text-[#888888] text-[10px]"
+                          className="px-2 py-1 bg-[#22262E] text-[#8E96A4] text-[10px]"
                         >
                           Cancel
                         </button>
@@ -448,19 +459,19 @@ export function AgentDeliveryTracker({
                   )}
                 </div>
 
-                <div className="p-3.5 bg-[#141414] border border-[#222222]">
-                  <span className="uppercase text-[10px] text-[#777777] block mb-1">Handover Verification OTP:</span>
-                  <strong className="text-xl text-[#A3E635] font-bold tracking-widest block">
-                    {activeOrder.otpCode || '4928'}
+                <div className="p-3.5 bg-[#181B21] border border-[#22262E]">
+                  <span className="uppercase text-[10px] text-[#7C8594] block mb-1">Handover Verification OTP:</span>
+                  <strong className="text-sm text-[#E5B85B] font-semibold tracking-wider block">
+                    Customer-held code (private)
                   </strong>
-                  <span className="text-[10px] text-[#666666] block">Ask customer to confirm upon handover</span>
+                  <span className="text-[10px] text-[#666666] block">Ask customer to provide code upon handover</span>
                 </div>
               </div>
 
               {/* Field Dispatch Notes Editor */}
-              <div className="p-4 bg-[#141414] border border-[#222222] space-y-2">
+              <div className="p-4 bg-[#181B21] border border-[#22262E] space-y-2">
                 <div className="flex items-center justify-between text-xs font-mono-tech">
-                  <span className="text-[#FF7A00] uppercase font-semibold text-[10px]">
+                  <span className="text-[#F5A623] uppercase font-semibold text-[10px]">
                     DISPATCH NOTES (VISIBLE TO CUSTOMER)
                   </span>
                   <button
@@ -469,7 +480,7 @@ export function AgentDeliveryTracker({
                       setEditingNoteOrderId(activeOrder.id);
                       setNoteDraft(activeOrder.deliveryNotes || '');
                     }}
-                    className="text-[#A3E635] hover:underline text-[11px] flex items-center gap-1"
+                    className="text-[#E5B85B] hover:underline text-[11px] flex items-center gap-1"
                   >
                     <Edit3 size={12} />
                     <span>Update Note</span>
@@ -483,44 +494,44 @@ export function AgentDeliveryTracker({
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       placeholder="e.g. Arrived at lobby, calling customer for handover..."
-                      className="w-full bg-[#181818] border border-[#333333] text-white p-2 text-xs font-mono-tech outline-none resize-none"
+                      className="w-full bg-[#1B1F26] border border-[#363D4A] text-white p-2 text-xs font-mono-tech outline-none resize-none"
                     />
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => handleSaveNote(activeOrder.id)}
-                        className="px-3 py-1 bg-[#FF7A00] text-black font-bold text-xs"
+                        className="px-3 py-1 bg-[#F5A623] text-black font-bold text-xs"
                       >
                         Save Note
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingNoteOrderId(null)}
-                        className="px-3 py-1 bg-[#222222] text-[#888888] text-xs"
+                        className="px-3 py-1 bg-[#22262E] text-[#8E96A4] text-xs"
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-[#CCCCCC] font-mono-tech bg-[#0E0E0E] p-3 border border-[#202020]">
+                  <p className="text-xs text-[#D1D6E0] font-mono-tech bg-[#101216] p-3 border border-[#222730]">
                     {activeOrder.deliveryNotes || 'No notes added yet.'}
                   </p>
                 )}
               </div>
 
               {/* Ordered Items Manifest */}
-              <div className="border border-[#202020] bg-[#0E0E0E]">
-                <div className="p-3 border-b border-[#202020] flex items-center justify-between text-xs font-mono-tech text-[#888888] uppercase">
+              <div className="border border-[#222730] bg-[#101216]">
+                <div className="p-3 border-b border-[#222730] flex items-center justify-between text-xs font-mono-tech text-[#8E96A4] uppercase">
                   <span>Manifest: {activeOrder.items.length} Parts SKU</span>
                   <span>Price</span>
                 </div>
-                <div className="divide-y divide-[#1A1A1A]">
+                <div className="divide-y divide-[#1E222A]">
                   {activeOrder.items.map((item, idx) => (
                     <div key={`${item.partId}-${idx}`} className="p-3 flex items-center justify-between text-xs">
                       <div>
                         <strong className="text-white block">{item.name}</strong>
-                        <span className="text-[11px] font-mono-tech text-[#888888]">
+                        <span className="text-[11px] font-mono-tech text-[#8E96A4]">
                           Qty: {item.quantity} · SKU: {item.partNumber} · Warranty: {item.warrantyMonths} Months
                         </span>
                       </div>
@@ -528,9 +539,9 @@ export function AgentDeliveryTracker({
                     </div>
                   ))}
                 </div>
-                <div className="p-3.5 border-t border-[#202020] flex items-center justify-between text-xs font-mono-tech">
-                  <span className="text-[#888888] uppercase">Order Total (Including Delivery):</span>
-                  <strong className="text-base text-[#FF7A00] font-bold">{formatINR(activeOrder.totalAmount)}</strong>
+                <div className="p-3.5 border-t border-[#222730] flex items-center justify-between text-xs font-mono-tech">
+                  <span className="text-[#8E96A4] uppercase">Order Total (Including Delivery):</span>
+                  <strong className="text-base text-[#F5A623] font-bold">{formatINR(activeOrder.totalAmount)}</strong>
                 </div>
               </div>
             </div>

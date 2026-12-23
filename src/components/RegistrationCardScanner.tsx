@@ -13,6 +13,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { VehicleModel, VehicleType } from '../data/vehicleCatalog';
+import { getFreshIdToken } from '../lib/firebase';
 
 export type FuelTypeOption = 'Petrol' | 'Diesel' | 'CNG' | 'Hybrid' | 'Electric';
 export type CardSide = 'front' | 'back';
@@ -208,12 +209,14 @@ interface RegistrationCardScannerProps {
   ) => void;
   compact?: boolean;
   label?: string;
+  onRequireSignIn?: () => void;
 }
 
 export function RegistrationCardScanner({
   onExtracted,
   compact = false,
   label = 'Upload your vehicle RC to autofill details',
+  onRequireSignIn,
 }: RegistrationCardScannerProps) {
   const frontFileRef = useRef<HTMLInputElement>(null);
   const backFileRef = useRef<HTMLInputElement>(null);
@@ -343,9 +346,19 @@ export function RegistrationCardScanner({
       setExtractedResult(null);
 
       try {
+        const idToken = await getFreshIdToken();
+        if (!idToken) {
+          setScanError('Please sign in to scan your vehicle registration card.');
+          onRequireSignIn?.();
+          return;
+        }
+
         const response = await fetch('/api/scan-registration-card', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
           body: JSON.stringify({
             frontImageBase64: front.base64,
             frontMimeType: front.mimeType,
@@ -357,6 +370,15 @@ export function RegistrationCardScanner({
         const payload = await response.json().catch(() => ({}));
 
         if (!response.ok || !payload.success || !payload.data) {
+          if (response.status === 401) {
+            onRequireSignIn?.();
+            throw new Error('Please sign in again to scan your registration card.');
+          }
+          if (response.status === 429) {
+            throw new Error(
+              payload.error || 'RC scan limit reached (15/day). Please try again later.'
+            );
+          }
           throw new Error(
             payload.error ||
               'Could not read the registration card photos. Please capture clearer, well-lit photos of both sides.'
@@ -392,7 +414,7 @@ export function RegistrationCardScanner({
         setIsScanning(false);
       }
     },
-    [onExtracted, stopCameraStream]
+    [onExtracted, onRequireSignIn, stopCameraStream]
   );
 
   const applyCapturedPhoto = async (
@@ -514,7 +536,7 @@ export function RegistrationCardScanner({
     <div
       data-testid={`rc-slot-${side}`}
       className={`border p-3 flex flex-col justify-between gap-2.5 transition-colors ${
-        photo ? 'border-[#35541D] bg-[#10160B]' : 'border-[#2B2B2B] bg-[#141414]'
+        photo ? 'border-[#35541D] bg-[#10160B]' : 'border-[#2D323D] bg-[#181B21]'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -523,7 +545,7 @@ export function RegistrationCardScanner({
           <span aria-hidden="true" className="text-[#555555]">·</span>
           <span
             className={`font-mono-tech text-[11px] whitespace-nowrap ${
-              photo ? 'text-[#A3E635]' : 'text-[#888888]'
+              photo ? 'text-[#E5B85B]' : 'text-[#8E96A4]'
             }`}
           >
             {photo ? 'Ready' : 'Required'}
@@ -534,7 +556,7 @@ export function RegistrationCardScanner({
             type="button"
             disabled={isScanning}
             onClick={() => removeSide(side)}
-            className="text-[#777777] hover:text-white disabled:opacity-50 p-0.5 cursor-pointer"
+            className="text-[#7C8594] hover:text-white disabled:opacity-50 p-0.5 cursor-pointer"
             aria-label={`Remove ${title.toLowerCase()} photo`}
           >
             <X size={14} />
@@ -557,9 +579,9 @@ export function RegistrationCardScanner({
               data-testid={`rc-retake-${side}-btn`}
               disabled={isScanning}
               onClick={() => openLiveCamera(side)}
-              className="px-2 py-1.5 bg-[#1B1B1B] hover:bg-[#262626] disabled:opacity-50 border border-[#333333] text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              className="px-2 py-1.5 bg-[#1F232B] hover:bg-[#262B34] disabled:opacity-50 border border-[#363D4A] text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <Camera size={12} className="text-[#FF7A00] shrink-0" />
+              <Camera size={12} className="text-[#F5A623] shrink-0" />
               <span>Retake</span>
             </button>
             <button
@@ -567,9 +589,9 @@ export function RegistrationCardScanner({
               data-testid={`rc-replace-${side}-btn`}
               disabled={isScanning}
               onClick={() => fileInputRef.current?.click()}
-              className="px-2 py-1.5 bg-[#1B1B1B] hover:bg-[#262626] disabled:opacity-50 border border-[#333333] text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              className="px-2 py-1.5 bg-[#1F232B] hover:bg-[#262B34] disabled:opacity-50 border border-[#363D4A] text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <Upload size={12} className="text-[#A3E635] shrink-0" />
+              <Upload size={12} className="text-[#E5B85B] shrink-0" />
               <span>Replace</span>
             </button>
           </div>
@@ -578,7 +600,7 @@ export function RegistrationCardScanner({
         <div className="space-y-2">
           <div className="aspect-[1.58/1] w-full border border-dashed border-[#343434] bg-[#0B0B0B] flex flex-col items-center justify-center p-2.5 text-center gap-1">
             <FileText size={18} className="text-[#666666]" />
-            <p className="text-[11px] text-[#999999] leading-snug">{hint}</p>
+            <p className="text-[11px] text-[#A1A7B3] leading-snug">{hint}</p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
@@ -586,7 +608,7 @@ export function RegistrationCardScanner({
               data-testid={`rc-camera-${side}-btn`}
               disabled={isScanning}
               onClick={() => openLiveCamera(side)}
-              className="px-2 py-2 bg-[#FF7A00] hover:bg-[#E66E00] disabled:opacity-50 text-black text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[36px]"
+              className="px-2 py-2 bg-[#F5A623] hover:bg-[#E09619] disabled:opacity-50 text-black text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[36px]"
             >
               <Camera size={12} className="shrink-0" />
               <span>Photo</span>
@@ -596,9 +618,9 @@ export function RegistrationCardScanner({
               data-testid={`rc-upload-${side}-btn`}
               disabled={isScanning}
               onClick={() => fileInputRef.current?.click()}
-              className="px-2 py-2 bg-[#1A1A1A] hover:bg-[#252525] disabled:opacity-50 border border-[#333333] hover:border-[#A3E635] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[36px]"
+              className="px-2 py-2 bg-[#1E222A] hover:bg-[#262B34] disabled:opacity-50 border border-[#363D4A] hover:border-[#E5B85B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[36px]"
             >
-              <Upload size={12} className="text-[#A3E635] shrink-0" />
+              <Upload size={12} className="text-[#E5B85B] shrink-0" />
               <span>Upload</span>
             </button>
           </div>
@@ -649,19 +671,19 @@ export function RegistrationCardScanner({
       <div
         className={
           compact
-            ? 'border border-[#2F2F2F] bg-[#141414] px-3 py-2.5 flex items-center justify-between gap-3'
-            : 'border border-[#FF7A00]/45 bg-[#15110C] px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3'
+            ? 'border border-[#323845] bg-[#181B21] px-3 py-2.5 flex items-center justify-between gap-3'
+            : 'border border-[#F5A623]/45 bg-[#15110C] px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3'
         }
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 bg-[#24160A] border border-[#FF7A00]/50 text-[#FF7A00] grid place-items-center shrink-0">
+          <div className="w-8 h-8 bg-[#1F190E] border border-[#F5A623]/50 text-[#F5A623] grid place-items-center shrink-0">
             <ScanLine size={15} />
           </div>
           <div className="min-w-0">
             <p className="text-xs sm:text-[13px] font-semibold text-white truncate">
               {label}
             </p>
-            <p className="text-[11px] text-[#999999] truncate">
+            <p className="text-[11px] text-[#A1A7B3] truncate">
               {extractedResult
                 ? `Auto-filled · ${extractedResult.year} ${extractedResult.brand} ${extractedResult.model}${extractedResult.registrationNumber ? ` · ${extractedResult.registrationNumber}` : ''}`
                 : 'Front & back RC photo or upload'}
@@ -673,7 +695,7 @@ export function RegistrationCardScanner({
           type="button"
           data-testid="rc-open-popup-btn"
           onClick={openPopup}
-          className="px-3.5 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors min-h-[36px] whitespace-nowrap shrink-0"
+          className="px-3.5 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors min-h-[36px] whitespace-nowrap shrink-0"
         >
           <Camera size={14} className="shrink-0" />
           <span>{extractedResult ? 'Change RC' : 'Upload RC'}</span>
@@ -685,10 +707,10 @@ export function RegistrationCardScanner({
         <div className="px-3 py-2.5 bg-[#0F170A] border border-[#2D4719] flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-              <CheckCircle2 size={13} className="text-[#A3E635] shrink-0" />
-              <span className="font-semibold text-[#A3E635]">RC Details Auto-Filled</span>
+              <CheckCircle2 size={13} className="text-[#E5B85B] shrink-0" />
+              <span className="font-semibold text-[#E5B85B]">RC Details Auto-Filled</span>
               <span aria-hidden="true" className="text-[#4B6638]">·</span>
-              <span className="font-mono-tech text-[11px] text-[#CCCCCC] tabular-nums">
+              <span className="font-mono-tech text-[11px] text-[#D1D6E0] tabular-nums">
                 {extractedResult.vehicleType} · {extractedResult.fuelType}
               </span>
             </div>
@@ -705,7 +727,7 @@ export function RegistrationCardScanner({
           <button
             type="button"
             onClick={clearAll}
-            className="text-[#777777] hover:text-white cursor-pointer p-0.5 shrink-0"
+            className="text-[#7C8594] hover:text-white cursor-pointer p-0.5 shrink-0"
             aria-label="Clear auto-filled RC details"
             title="Clear RC"
           >
@@ -731,22 +753,22 @@ export function RegistrationCardScanner({
             role="dialog"
             aria-modal="true"
             aria-labelledby="rc-popup-title"
-            className="w-full max-w-lg bg-[#111111] border border-[#2E2E2E] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg bg-[#14161A] border border-[#313744] shadow-2xl overflow-hidden"
           >
             {/* Pop-up Header */}
-            <div className="px-4 py-3 bg-[#0D0D0D] border-b border-[#222222] flex items-center justify-between gap-3">
+            <div className="px-4 py-3 bg-[#101216] border-b border-[#22262E] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 {cameraMode ? (
                   <button
                     type="button"
                     onClick={exitLiveCamera}
-                    className="p-1.5 text-[#AAAAAA] hover:text-white cursor-pointer shrink-0"
+                    className="p-1.5 text-[#B0B7C3] hover:text-white cursor-pointer shrink-0"
                     aria-label="Back to upload options"
                   >
                     <ArrowLeft size={16} />
                   </button>
                 ) : (
-                  <div className="w-7 h-7 bg-[#24160A] border border-[#FF7A00]/50 text-[#FF7A00] grid place-items-center shrink-0">
+                  <div className="w-7 h-7 bg-[#1F190E] border border-[#F5A623]/50 text-[#F5A623] grid place-items-center shrink-0">
                     <ScanLine size={14} />
                   </div>
                 )}
@@ -757,7 +779,7 @@ export function RegistrationCardScanner({
                   >
                     Upload your vehicle RC to autofill details
                   </h3>
-                  <p className="text-[11px] text-[#999999] truncate">
+                  <p className="text-[11px] text-[#A1A7B3] truncate">
                     {cameraMode
                       ? activeCameraSide === 'front'
                         ? 'Step 1 of 2 · Align Front side inside frame'
@@ -771,7 +793,7 @@ export function RegistrationCardScanner({
                 type="button"
                 disabled={isScanning}
                 onClick={closePopup}
-                className="p-1.5 text-[#888888] hover:text-white disabled:opacity-40 cursor-pointer shrink-0"
+                className="p-1.5 text-[#8E96A4] hover:text-white disabled:opacity-40 cursor-pointer shrink-0"
                 aria-label="Close popup"
               >
                 <X size={18} />
@@ -782,17 +804,17 @@ export function RegistrationCardScanner({
               /* ---------------- LIVE CAMERA VIEW INSIDE POP-UP ---------------- */
               <div>
                 {/* Front / Back Switcher */}
-                <div className="px-4 py-2 bg-[#0D0D0D] border-b border-[#222222] grid grid-cols-2 gap-2">
+                <div className="px-4 py-2 bg-[#101216] border-b border-[#22262E] grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setActiveCameraSide('front')}
                     className={`px-3 py-1.5 text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       activeCameraSide === 'front'
-                        ? 'bg-[#24160A] border-[#FF7A00] text-white'
-                        : 'bg-[#151515] border-[#2A2A2A] text-[#999999] hover:text-white'
+                        ? 'bg-[#1F190E] border-[#F5A623] text-white'
+                        : 'bg-[#191C22] border-[#2C313C] text-[#A1A7B3] hover:text-white'
                     }`}
                   >
-                    {frontPhoto && <CheckCircle2 size={12} className="text-[#A3E635] shrink-0" />}
+                    {frontPhoto && <CheckCircle2 size={12} className="text-[#E5B85B] shrink-0" />}
                     <span>1. Front Side</span>
                   </button>
                   <button
@@ -800,11 +822,11 @@ export function RegistrationCardScanner({
                     onClick={() => setActiveCameraSide('back')}
                     className={`px-3 py-1.5 text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       activeCameraSide === 'back'
-                        ? 'bg-[#24160A] border-[#FF7A00] text-white'
-                        : 'bg-[#151515] border-[#2A2A2A] text-[#999999] hover:text-white'
+                        ? 'bg-[#1F190E] border-[#F5A623] text-white'
+                        : 'bg-[#191C22] border-[#2C313C] text-[#A1A7B3] hover:text-white'
                     }`}
                   >
-                    {backPhoto && <CheckCircle2 size={12} className="text-[#A3E635] shrink-0" />}
+                    {backPhoto && <CheckCircle2 size={12} className="text-[#E5B85B] shrink-0" />}
                     <span>2. Back Side</span>
                   </button>
                 </div>
@@ -813,8 +835,8 @@ export function RegistrationCardScanner({
                 <div className="relative bg-black aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
                   {cameraError ? (
                     <div className="p-5 text-center space-y-3.5 max-w-sm">
-                      <AlertCircle size={28} className="mx-auto text-[#FF7A00]" />
-                      <p className="text-xs text-[#CCCCCC] leading-relaxed">{cameraError}</p>
+                      <AlertCircle size={28} className="mx-auto text-[#F5A623]" />
+                      <p className="text-xs text-[#D1D6E0] leading-relaxed">{cameraError}</p>
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <button
                           type="button"
@@ -826,7 +848,7 @@ export function RegistrationCardScanner({
                             exitLiveCamera();
                             target?.click();
                           }}
-                          className="px-3.5 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Camera size={13} />
                           <span>Device Camera</span>
@@ -841,9 +863,9 @@ export function RegistrationCardScanner({
                             exitLiveCamera();
                             target?.click();
                           }}
-                          className="px-3.5 py-2 bg-[#1D1D1D] hover:bg-[#282828] border border-[#383838] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 bg-[#1D1D1D] hover:bg-[#2B303A] border border-[#3C4352] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
-                          <Upload size={13} className="text-[#A3E635]" />
+                          <Upload size={13} className="text-[#E5B85B]" />
                           <span>Choose File</span>
                         </button>
                       </div>
@@ -859,24 +881,24 @@ export function RegistrationCardScanner({
                       />
 
                       {cameraStarting && (
-                        <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-xs font-mono-tech text-[#CCCCCC]">
-                          <Loader2 size={22} className="animate-spin text-[#FF7A00]" />
+                        <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-xs font-mono-tech text-[#D1D6E0]">
+                          <Loader2 size={22} className="animate-spin text-[#F5A623]" />
                           <span>Initializing camera...</span>
                         </div>
                       )}
 
                       {!cameraStarting && (
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-                          <div className="w-full max-w-sm aspect-[1.58/1] border-2 border-[#FF7A00] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] relative">
-                            <span className="absolute -top-6 left-0 text-[10px] font-mono-tech uppercase text-[#FF7A00] font-bold bg-black/80 px-2 py-0.5">
+                          <div className="w-full max-w-sm aspect-[1.58/1] border-2 border-[#F5A623] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] relative">
+                            <span className="absolute -top-6 left-0 text-[10px] font-mono-tech uppercase text-[#F5A623] font-bold bg-black/80 px-2 py-0.5">
                               {activeCameraSide === 'front'
                                 ? 'Front Side · Reg. No & Owner'
                                 : 'Back Side · Make, Model & Fuel'}
                             </span>
-                            <div className="absolute top-0 left-0 w-3.5 h-3.5 border-t-4 border-l-4 border-[#A3E635]" />
-                            <div className="absolute top-0 right-0 w-3.5 h-3.5 border-t-4 border-r-4 border-[#A3E635]" />
-                            <div className="absolute bottom-0 left-0 w-3.5 h-3.5 border-b-4 border-l-4 border-[#A3E635]" />
-                            <div className="absolute bottom-0 right-0 w-3.5 h-3.5 border-b-4 border-r-4 border-[#A3E635]" />
+                            <div className="absolute top-0 left-0 w-3.5 h-3.5 border-t-4 border-l-4 border-[#E5B85B]" />
+                            <div className="absolute top-0 right-0 w-3.5 h-3.5 border-t-4 border-r-4 border-[#E5B85B]" />
+                            <div className="absolute bottom-0 left-0 w-3.5 h-3.5 border-b-4 border-l-4 border-[#E5B85B]" />
+                            <div className="absolute bottom-0 right-0 w-3.5 h-3.5 border-b-4 border-r-4 border-[#E5B85B]" />
                           </div>
                         </div>
                       )}
@@ -890,7 +912,7 @@ export function RegistrationCardScanner({
                               ? 'Back captured · Now capture Front side'
                               : 'Both sides captured'}
                           </span>
-                          <CheckCircle2 size={13} className="text-[#A3E635] shrink-0" />
+                          <CheckCircle2 size={13} className="text-[#E5B85B] shrink-0" />
                         </div>
                       )}
                     </>
@@ -898,13 +920,13 @@ export function RegistrationCardScanner({
                 </div>
 
                 {/* Camera Footer */}
-                <div className="px-4 py-3 bg-[#0D0D0D] border-t border-[#222222] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 bg-[#101216] border-t border-[#22262E] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {!cameraError && (
                       <button
                         type="button"
                         onClick={toggleFacingMode}
-                        className="px-3 py-2 bg-[#1A1A1A] hover:bg-[#242424] border border-[#303030] text-xs text-[#CCCCCC] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3 py-2 bg-[#1E222A] hover:bg-[#252932] border border-[#333946] text-xs text-[#D1D6E0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <SwitchCamera size={13} />
                         <span>Flip</span>
@@ -920,9 +942,9 @@ export function RegistrationCardScanner({
                         exitLiveCamera();
                         target?.click();
                       }}
-                      className="px-3 py-2 bg-[#1A1A1A] hover:bg-[#242424] border border-[#303030] text-xs text-[#CCCCCC] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-2 bg-[#1E222A] hover:bg-[#252932] border border-[#333946] text-xs text-[#D1D6E0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
-                      <Upload size={13} className="text-[#A3E635]" />
+                      <Upload size={13} className="text-[#E5B85B]" />
                       <span>Upload</span>
                     </button>
                   </div>
@@ -933,7 +955,7 @@ export function RegistrationCardScanner({
                       data-testid="rc-shutter-btn"
                       disabled={cameraStarting}
                       onClick={handleCaptureFromVideo}
-                      className="px-4 py-2 bg-[#FF7A00] hover:bg-[#E66E00] disabled:opacity-50 text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-4 py-2 bg-[#F5A623] hover:bg-[#E09619] disabled:opacity-50 text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Camera size={13} />
                       <span>
@@ -971,7 +993,7 @@ export function RegistrationCardScanner({
 
                 {/* Single-Side Guidance */}
                 {!isScanning && capturedCount === 1 && !scanError && (
-                  <div className="px-3 py-2 bg-[#161616] border border-[#2B2B2B] text-xs text-[#CCCCCC] flex items-center justify-between gap-2">
+                  <div className="px-3 py-2 bg-[#1A1D23] border border-[#2D323D] text-xs text-[#D1D6E0] flex items-center justify-between gap-2">
                     <span>
                       {frontPhoto
                         ? 'Add Back side to autofill complete details.'
@@ -980,7 +1002,7 @@ export function RegistrationCardScanner({
                     <button
                       type="button"
                       onClick={() => openLiveCamera(frontPhoto ? 'back' : 'front')}
-                      className="text-[#FF7A00] hover:underline font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                      className="text-[#F5A623] hover:underline font-semibold cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Take Photo
                     </button>
@@ -989,13 +1011,13 @@ export function RegistrationCardScanner({
 
                 {/* Scanning Progress */}
                 {isScanning && (
-                  <div className="p-3 bg-[#15120E] border border-[#FF7A00]/45 flex items-center gap-2.5 text-xs">
-                    <Loader2 size={16} className="animate-spin text-[#FF7A00] shrink-0" />
+                  <div className="p-3 bg-[#15120E] border border-[#F5A623]/45 flex items-center gap-2.5 text-xs">
+                    <Loader2 size={16} className="animate-spin text-[#F5A623] shrink-0" />
                     <div>
                       <strong className="block text-white font-semibold">
                         Reading Front &amp; Back RC Details...
                       </strong>
-                      <span className="text-[11px] text-[#999999]">
+                      <span className="text-[11px] text-[#A1A7B3]">
                         Extracting vehicle type, make, model, year, plate number &amp; fuel
                       </span>
                     </div>
@@ -1004,8 +1026,8 @@ export function RegistrationCardScanner({
 
                 {/* Error Message */}
                 {!isScanning && scanError && (
-                  <div className="p-3 bg-[#24120A] border border-[#FF7A00]/60 text-xs text-[#FFB366] flex items-start gap-2">
-                    <AlertCircle size={15} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                  <div className="p-3 bg-[#24120A] border border-[#F5A623]/60 text-xs text-[#FFB366] flex items-start gap-2">
+                    <AlertCircle size={15} className="text-[#F5A623] shrink-0 mt-0.5" />
                     <span>{scanError}</span>
                   </div>
                 )}
@@ -1013,7 +1035,7 @@ export function RegistrationCardScanner({
                 {/* Partial Verification Notice (kept open if one side looked unclear) */}
                 {!isScanning && extractedResult && (
                   <div className="p-3 bg-[#0F170A] border border-[#2D4719] space-y-1.5 text-xs">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#A3E635]">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#E5B85B]">
                       <CheckCircle2 size={14} className="shrink-0" />
                       <span>Details extracted and applied to your form</span>
                     </div>
@@ -1026,14 +1048,14 @@ export function RegistrationCardScanner({
                 )}
 
                 {/* Pop-up Footer Actions */}
-                <div className="pt-2.5 border-t border-[#222222] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-[#22262E] flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     disabled={isScanning}
                     onClick={() => openLiveCamera(missingSide || 'front')}
-                    className="px-3.5 py-2 bg-[#1A1A1A] hover:bg-[#242424] disabled:opacity-50 border border-[#333333] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="px-3.5 py-2 bg-[#1E222A] hover:bg-[#252932] disabled:opacity-50 border border-[#363D4A] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <Camera size={13} className="text-[#FF7A00]" />
+                    <Camera size={13} className="text-[#F5A623]" />
                     <span>{bothCaptured ? 'Retake with Camera' : 'Capture Both with Camera'}</span>
                   </button>
 
@@ -1047,7 +1069,7 @@ export function RegistrationCardScanner({
                             void analyzeBothSides(frontPhoto, backPhoto);
                           }
                         }}
-                        className="px-3.5 py-2 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3.5 py-2 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <RotateCcw size={13} />
                         <span>{extractedResult ? 'Re-Scan' : 'Autofill Details'}</span>
@@ -1057,7 +1079,7 @@ export function RegistrationCardScanner({
                       type="button"
                       disabled={isScanning}
                       onClick={closePopup}
-                      className="px-3.5 py-2 bg-[#181818] hover:bg-[#222222] border border-[#303030] text-xs text-[#CCCCCC] hover:text-white cursor-pointer whitespace-nowrap"
+                      className="px-3.5 py-2 bg-[#1B1F26] hover:bg-[#22262E] border border-[#333946] text-xs text-[#D1D6E0] hover:text-white cursor-pointer whitespace-nowrap"
                     >
                       {extractedResult ? 'Done' : 'Close'}
                     </button>

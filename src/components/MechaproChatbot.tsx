@@ -9,6 +9,8 @@ import {
   Square,
   Wrench,
 } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { getFreshIdToken } from '../lib/firebase';
 
 interface ChatMessage {
   id: string;
@@ -23,13 +25,14 @@ interface MechaproChatbotProps {
   bookingsCount: number;
   customerSignedIn: boolean;
   staffSignedIn: boolean;
+  onRequireSignIn?: () => void;
 }
 
 const CUSTOMER_PROMPTS = [
   'My brakes squeak when slowing down — what should I book?',
   'How do I scan both sides of my Registration Card?',
   'What is included in a Periodic 60-Point Service?',
-  'How are bookings, accounts, and data managed in Mechapro?',
+  'How are bookings, accounts, and data managed in Mechamo?',
 ];
 
 const AGENT_PROMPTS = [
@@ -76,7 +79,7 @@ function FormattedMessageText({ text }: { text: string }) {
         if (bulletMatch) {
           return (
             <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="text-[#FF7A00] mt-[2px] shrink-0" aria-hidden="true">
+              <span className="text-[#F5A623] mt-[2px] shrink-0" aria-hidden="true">
                 •
               </span>
               <span>{renderInlineBold(bulletMatch[1], `b-${idx}`)}</span>
@@ -88,7 +91,7 @@ function FormattedMessageText({ text }: { text: string }) {
         if (numberedMatch) {
           return (
             <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="font-mono-tech text-[11px] text-[#FF7A00] mt-[2px] shrink-0 tabular-nums">
+              <span className="font-mono-tech text-[11px] text-[#F5A623] mt-[2px] shrink-0 tabular-nums">
                 {numberedMatch[1]}
               </span>
               <span>{renderInlineBold(numberedMatch[2], `n-${idx}`)}</span>
@@ -108,6 +111,7 @@ export function MechaproChatbot({
   bookingsCount,
   customerSignedIn,
   staffSignedIn,
+  onRequireSignIn,
 }: MechaproChatbotProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -158,12 +162,21 @@ export function MechaproChatbot({
     setInputValue('');
   };
 
+  const isSignedIn = customerSignedIn || staffSignedIn;
+
   const sendMessage = async (rawText?: string) => {
     const content = (rawText ?? inputValue).trim();
     if (!content || isStreaming) return;
 
     setErrorMsg('');
     setLastFailedPrompt('');
+
+    const idToken = await getFreshIdToken();
+    if (!isSignedIn || !idToken) {
+      setErrorMsg('Please sign in to use Mechamo Assistant.');
+      return;
+    }
+
     if (!rawText) {
       setInputValue('');
     }
@@ -197,7 +210,10 @@ export function MechaproChatbot({
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           message: content,
           history: historyPayload,
@@ -214,8 +230,16 @@ export function MechaproChatbot({
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          throw new Error('Please sign in again to use Mechamo Assistant.');
+        }
+        if (response.status === 429) {
+          throw new Error(
+            errData.error || 'Chat usage limit reached. Please wait a bit before trying again.'
+          );
+        }
         throw new Error(
-          errData.error || 'Could not reach the Mechapro Assistant. Please try again.'
+          errData.error || 'Could not reach the Mechamo Assistant. Please try again.'
         );
       }
 
@@ -306,34 +330,34 @@ export function MechaproChatbot({
       {!isOpen && (
         <button
           type="button"
-          data-testid="mechapro-chat-launcher"
+          data-testid="mechamo-chat-launcher"
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-5 right-5 z-40 px-4 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] text-black text-xs font-bold shadow-xl border border-[#FF9B3D] inline-flex items-center gap-2 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 min-h-[44px] whitespace-nowrap"
-          aria-label="Open Mechapro Assistant chat"
+          className="fixed bottom-5 right-5 z-40 px-4 py-2.5 bg-[#F5A623] hover:bg-[#E09619] text-black text-xs font-bold shadow-xl border border-[#FBBF24] inline-flex items-center gap-2 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 min-h-[44px] whitespace-nowrap"
+          aria-label="Open Mechamo Assistant chat"
         >
-          <MessageSquare size={16} className="shrink-0" />
-          <span>Mechapro Assistant</span>
+          <span className="bg-black px-1 py-0.5 rounded-xs inline-flex items-center justify-center shrink-0">
+            <BrandLogo size="xs" />
+          </span>
+          <span>Mechamo Assistant</span>
         </button>
       )}
 
       {/* Multi-Turn Chat Panel */}
       {isOpen && (
         <aside
-          data-testid="mechapro-chat-panel"
-          aria-label="Mechapro Assistant chat"
-          className="fixed bottom-4 right-3 sm:bottom-5 sm:right-5 z-50 w-[calc(100vw-24px)] sm:w-[410px] h-[min(600px,calc(100vh-32px))] bg-[#111111] border border-[#2E2E2E] shadow-2xl flex flex-col overflow-hidden"
+          data-testid="mechamo-chat-panel"
+          aria-label="Mechamo Assistant chat"
+          className="fixed bottom-4 right-3 sm:bottom-5 sm:right-5 z-50 w-[calc(100vw-24px)] sm:w-[410px] h-[min(600px,calc(100vh-32px))] bg-[#14161A] border border-[#313744] shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-[#0D0D0D] border-b border-[#242424] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-3 bg-[#101216] border-b border-[#252932] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 bg-[#22160A] border border-[#FF7A00]/50 text-[#FF7A00] grid place-items-center shrink-0">
-                <Wrench size={15} />
-              </div>
+              <BrandLogo size="xs" />
               <div className="min-w-0">
                 <h2 className="font-display text-sm font-bold text-white tracking-wide truncate">
-                  Mechapro Assistant
+                  Mechamo Assistant
                 </h2>
-                <p className="text-[11px] font-mono-tech text-[#888888] truncate">
+                <p className="text-[11px] font-mono-tech text-[#8E96A4] truncate">
                   {appMode === 'agent'
                     ? 'Field Ops & Diagnostics Support'
                     : 'Vehicle Diagnostics & Booking Help'}
@@ -346,7 +370,7 @@ export function MechaproChatbot({
                 <button
                   type="button"
                   onClick={resetChat}
-                  className="p-2 text-[#888888] hover:text-white cursor-pointer transition-colors"
+                  className="p-2 text-[#8E96A4] hover:text-white cursor-pointer transition-colors"
                   title="New conversation"
                   aria-label="Start new conversation"
                 >
@@ -356,9 +380,9 @@ export function MechaproChatbot({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-2 text-[#888888] hover:text-white cursor-pointer transition-colors"
+                className="p-2 text-[#8E96A4] hover:text-white cursor-pointer transition-colors"
                 title="Close chat"
-                aria-label="Close Mechapro Assistant"
+                aria-label="Close Mechamo Assistant"
               >
                 <X size={17} />
               </button>
@@ -366,14 +390,14 @@ export function MechaproChatbot({
           </div>
 
           {/* Scrollable Message Thread */}
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#0F0F0F]">
+          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#111317]">
             {messages.length === 0 ? (
               <div className="space-y-4">
-                <div className="p-3.5 bg-[#151515] border border-[#262626] space-y-1.5">
+                <div className="p-3.5 bg-[#191C22] border border-[#262B34] space-y-1.5">
                   <p className="text-xs font-semibold text-white">
                     How can I help with your vehicle or booking today?
                   </p>
-                  <p className="text-xs text-[#999999] leading-relaxed">
+                  <p className="text-xs text-[#A1A7B3] leading-relaxed">
                     {appMode === 'agent'
                       ? 'Ask about troubleshooting vehicle symptoms, preparing itemized estimates, managing bookings, or adding catalog data.'
                       : 'Describe a vehicle symptom, ask about periodic service packages, RC card scanning, spare parts, or booking status.'}
@@ -381,7 +405,7 @@ export function MechaproChatbot({
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block text-[11px] font-mono-tech text-[#777777]">
+                  <span className="block text-[11px] font-mono-tech text-[#7C8594]">
                     Suggested questions
                   </span>
                   <div className="space-y-1.5">
@@ -390,7 +414,7 @@ export function MechaproChatbot({
                         key={prompt}
                         type="button"
                         onClick={() => void sendMessage(prompt)}
-                        className="w-full text-left px-3 py-2.5 bg-[#161616] hover:bg-[#1E1E1E] border border-[#282828] hover:border-[#FF7A00]/60 text-xs text-[#D4D4D4] hover:text-white transition-colors cursor-pointer leading-snug"
+                        className="w-full text-left px-3 py-2.5 bg-[#1A1D23] hover:bg-[#21252E] border border-[#2B303A] hover:border-[#F5A623]/60 text-xs text-[#D4D4D4] hover:text-white transition-colors cursor-pointer leading-snug"
                       >
                         {prompt}
                       </button>
@@ -411,13 +435,13 @@ export function MechaproChatbot({
                     <div
                       className={`max-w-[88%] px-3.5 py-2.5 border ${
                         isUser
-                          ? 'bg-[#22160A] border-[#4A2C10] text-white'
-                          : 'bg-[#161616] border-[#262626] text-[#E8E8E8]'
+                          ? 'bg-[#1F190E] border-[#4A2C10] text-white'
+                          : 'bg-[#1A1D23] border-[#262B34] text-[#E8E8E8]'
                       }`}
                     >
                       {isWaitingForFirstToken ? (
-                        <div className="flex items-center gap-2 text-xs text-[#AAAAAA] py-0.5">
-                          <Loader2 size={14} className="animate-spin text-[#FF7A00]" />
+                        <div className="flex items-center gap-2 text-xs text-[#B0B7C3] py-0.5">
+                          <Loader2 size={14} className="animate-spin text-[#F5A623]" />
                           <span>Thinking...</span>
                         </div>
                       ) : (
@@ -434,9 +458,9 @@ export function MechaproChatbot({
 
             {/* Inline Error State with Retry */}
             {errorMsg && (
-              <div className="p-3 bg-[#24120A] border border-[#FF7A00]/60 text-xs text-[#FFB366] space-y-2">
+              <div className="p-3 bg-[#24120A] border border-[#F5A623]/60 text-xs text-[#FFB366] space-y-2">
                 <div className="flex items-start gap-2">
-                  <AlertCircle size={15} className="text-[#FF7A00] shrink-0 mt-0.5" />
+                  <AlertCircle size={15} className="text-[#F5A623] shrink-0 mt-0.5" />
                   <span>{errorMsg}</span>
                 </div>
                 {lastFailedPrompt && (
@@ -460,26 +484,45 @@ export function MechaproChatbot({
               e.preventDefault();
               void sendMessage();
             }}
-            className="p-3 bg-[#0D0D0D] border-t border-[#242424] shrink-0"
+            className="p-3 bg-[#101216] border-t border-[#252932] shrink-0"
           >
+            {!isSignedIn && (
+              <div className="mb-2.5 p-2.5 bg-[#1B160D] border border-[#F5A623]/40 flex items-center justify-between gap-2 text-[11px] text-[#E5B85B]">
+                <span>Sign in required to chat (limit: 30/day).</span>
+                {onRequireSignIn && (
+                  <button
+                    type="button"
+                    onClick={() => onRequireSignIn()}
+                    className="px-2.5 py-1 bg-[#F5A623] text-black font-bold uppercase tracking-wider shrink-0 cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            )}
             <div className="flex items-end gap-2">
               <textarea
                 ref={inputRef}
-                data-testid="mechapro-chat-input"
+                data-testid="mechamo-chat-input"
                 rows={1}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask about symptoms, bookings, or parts..."
-                disabled={isStreaming}
-                className="flex-1 resize-none bg-[#161616] border border-[#2C2C2C] focus:border-[#FF7A00] text-white placeholder-[#777777] px-3 py-2.5 text-xs outline-none max-h-28 min-h-[42px] leading-snug"
+                placeholder={
+                  isSignedIn
+                    ? 'Ask about symptoms, bookings, or parts...'
+                    : 'Sign in to ask Mechamo Assistant...'
+                }
+                disabled={isStreaming || !isSignedIn}
+                maxLength={2000}
+                className="flex-1 resize-none bg-[#1A1D23] border border-[#2F3540] focus:border-[#F5A623] disabled:opacity-50 text-white placeholder-[#7C8594] px-3 py-2.5 text-xs outline-none max-h-28 min-h-[42px] leading-snug"
               />
 
               {isStreaming ? (
                 <button
                   type="button"
                   onClick={stopGeneration}
-                  className="px-3.5 py-2.5 bg-[#242424] hover:bg-[#303030] border border-[#444444] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px] shrink-0 whitespace-nowrap"
+                  className="px-3.5 py-2.5 bg-[#252932] hover:bg-[#333946] border border-[#4A5263] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px] shrink-0 whitespace-nowrap"
                   aria-label="Stop response"
                 >
                   <Square size={12} className="fill-current" />
@@ -488,9 +531,9 @@ export function MechaproChatbot({
               ) : (
                 <button
                   type="submit"
-                  data-testid="mechapro-chat-send"
+                  data-testid="mechamo-chat-send"
                   disabled={!inputValue.trim()}
-                  className="px-3.5 py-2.5 bg-[#FF7A00] hover:bg-[#E66E00] disabled:opacity-40 text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px] shrink-0 whitespace-nowrap transition-colors"
+                  className="px-3.5 py-2.5 bg-[#F5A623] hover:bg-[#E09619] disabled:opacity-40 text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px] shrink-0 whitespace-nowrap transition-colors"
                   aria-label="Send message"
                 >
                   <Send size={14} />

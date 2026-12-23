@@ -45,7 +45,7 @@ export function FaqSection() {
       category: 'Warranty & Invoicing',
       question: 'What warranty is provided on mobile workshop repairs?',
       answer:
-        'All periodic services and mechanical repairs carry our 12-Month / 10,000 km nationwide warranty. Your warranty certificate and digital service invoice are automatically saved in your Mechapro portal and backed by our cloud database.',
+        'All periodic services and mechanical repairs carry our 12-Month / 10,000 km nationwide warranty. Your warranty certificate and digital service invoice are automatically saved in your Mechamo portal and backed by our cloud database.',
     },
     {
       category: 'Payment',
@@ -56,17 +56,17 @@ export function FaqSection() {
   ];
 
   return (
-    <section id="faq" className="py-16 sm:py-20 border-b border-[#262626] bg-[#0A0A0A]">
+    <section id="faq" className="py-16 sm:py-20 border-b border-[#262B34] bg-[#0B0C0E]">
       <div className="max-w-[1360px] mx-auto px-6 sm:px-10">
         <div className="max-w-2xl">
-          <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#A3E635] uppercase">
+          <div className="flex items-center gap-2 text-[11px] font-mono-tech tracking-[0.14em] text-[#E5B85B] uppercase">
             <HelpCircle size={13} />
             <span>CLARITY & REASSURANCE</span>
           </div>
-          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold uppercase text-white mt-2 tracking-tight">
+          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-white mt-2 tracking-tight">
             Frequently Asked Questions.
           </h2>
-          <p className="text-sm sm:text-base text-[#999999] mt-3 leading-relaxed">
+          <p className="text-sm sm:text-base text-[#A1A7B3] mt-3 leading-relaxed">
             Everything you need to know about our mobile service vans, parts sourcing, warranty terms,
             and on-site service logistics.
           </p>
@@ -81,8 +81,8 @@ export function FaqSection() {
                 key={idx}
                 className={`border transition-colors ${
                   isOpen
-                    ? 'border-[#FF7A00] bg-[#120F0B]'
-                    : 'border-[#242424] bg-[#111111] hover:border-[#383838]'
+                    ? 'border-[#F5A623] bg-[#120F0B]'
+                    : 'border-[#252932] bg-[#14161A] hover:border-[#3C4352]'
                 }`}
               >
                 <button
@@ -91,7 +91,7 @@ export function FaqSection() {
                   className="w-full text-left p-5 sm:p-6 flex items-center justify-between gap-4 cursor-pointer"
                 >
                   <div className="flex items-center gap-3 pr-2">
-                    <span className="font-mono-tech text-xs text-[#FF7A00] shrink-0">
+                    <span className="font-mono-tech text-xs text-[#F5A623] shrink-0">
                       0{idx + 1}
                     </span>
                     <strong className="text-sm sm:text-base font-semibold text-white">
@@ -102,8 +102,8 @@ export function FaqSection() {
                   <div
                     className={`w-7 h-7 rounded-full grid place-items-center shrink-0 transition-transform ${
                       isOpen
-                        ? 'bg-[#FF7A00] text-black rotate-180'
-                        : 'bg-[#1C1C1C] text-[#888888]'
+                        ? 'bg-[#F5A623] text-black rotate-180'
+                        : 'bg-[#20242D] text-[#8E96A4]'
                     }`}
                   >
                     <ChevronDown size={15} />
@@ -111,8 +111,8 @@ export function FaqSection() {
                 </button>
 
                 {isOpen && (
-                  <div className="px-5 sm:px-6 pb-6 pt-1 text-xs sm:text-sm text-[#CCCCCC] leading-relaxed border-t border-[#221B13]/60">
-                    <div className="flex items-center gap-2 mb-2 font-mono-tech text-[10px] text-[#A3E635] uppercase">
+                  <div className="px-5 sm:px-6 pb-6 pt-1 text-xs sm:text-sm text-[#D1D6E0] leading-relaxed border-t border-[#221B13]/60">
+                    <div className="flex items-center gap-2 mb-2 font-mono-tech text-[10px] text-[#E5B85B] uppercase">
                       <span>CATEGORY: {faq.category}</span>
                     </div>
                     <p>{faq.answer}</p>
@@ -124,21 +124,21 @@ export function FaqSection() {
         </div>
 
         {/* Still have questions */}
-        <div className="mt-10 p-6 border border-[#222222] bg-[#0E0E0E] flex flex-wrap items-center justify-between gap-4 max-w-4xl">
+        <div className="mt-10 p-6 border border-[#22262E] bg-[#101216] flex flex-wrap items-center justify-between gap-4 max-w-4xl">
           <div>
             <strong className="text-sm font-semibold text-white block">
               Still have a specific question about your car model?
             </strong>
-            <span className="text-xs text-[#888888]">
-              Speak directly with a Mechapro service consultant.
+            <span className="text-xs text-[#8E96A4]">
+              Speak directly with a Mechamo service consultant.
             </span>
           </div>
 
           <a
-            href="tel:18006324277"
-            className="px-4 py-2 border border-[#FF7A00] hover:bg-[#FF7A00] text-[#FF7A00] hover:text-black text-xs font-mono-tech uppercase tracking-wider transition-colors"
+            href="tel:18006324266"
+            className="px-4 py-2 border border-[#F5A623] hover:bg-[#F5A623] text-[#F5A623] hover:text-black text-xs font-mono-tech uppercase tracking-wider transition-colors"
           >
-            Call Technical Support: 1800-MECHAPRO →
+            Call Technical Support: 1800-MECHAMO →
           </a>
         </div>
       </div>
